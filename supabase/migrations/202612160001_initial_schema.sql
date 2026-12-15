@@ -9,6 +9,26 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
+
+create unique index if not exists one_admin_account on public.profiles ((role)) where role = 'admin';
+
+create or replace function public.create_profile_for_new_user()
+returns trigger language plpgsql security definer
+set search_path = public
+as $
+begin
+  insert into public.profiles(id, display_name, role)
+  values (new.id, coalesce(new.raw_user_meta_data->>'display_name', 'Player'), 'player')
+  on conflict (id) do nothing;
+  return new;
+end;
+$;
+
+drop trigger if exists on_auth_user_created_profile on auth.users;
+create trigger on_auth_user_created_profile
+after insert on auth.users
+for each row execute procedure public.create_profile_for_new_user();
+
 create or replace function public.is_admin()
 returns boolean language sql stable security definer
 set search_path = public
