@@ -138,7 +138,7 @@ create policy "settings admin update" on public.game_settings for update using (
 create policy "tables visible to signed-in users" on public.tables for select using (auth.uid() is not null);
 create policy "seats visible to signed-in users" on public.table_seats for select using (auth.uid() is not null);
 create policy "hands visible to signed-in users" on public.hands for select using (auth.uid() is not null);
-create policy "own hole cards or admin" on public.hand_private_cards for select using (user_id = auth.uid() or public.is_admin());
+create policy "players read only own hole cards" on public.hand_private_cards for select using (user_id = auth.uid());
 create policy "actions visible to signed-in users" on public.hand_actions for select using (auth.uid() is not null);
 create policy "own join requests or admin" on public.join_requests for select using (user_id = auth.uid() or public.is_admin());
 create policy "own rebuy requests or admin" on public.rebuy_requests for select using (user_id = auth.uid() or public.is_admin());
