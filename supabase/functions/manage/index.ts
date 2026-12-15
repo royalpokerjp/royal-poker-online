@@ -1,0 +1,73 @@
+// Supabase Edge Function: secure management actions for ROYAL POKER.
+// Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY as Edge Function secrets.
+// All actual game mutations must be server-authoritative; never trust client chip amounts.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return reply({ error: "POST only" }, 405);
+  const url = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const auth = req.headers.get("Authorization");
+  if (!url || !key || !auth) return reply({ error: "Server configuration or authorization missing" }, 401);
+
+  const adminClient = createClient(url, key, { auth: { persistSession: false } });
+  const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY") ?? "", { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
+  const { data: { user }, error: userError } = await userClient.auth.getUser();
+  if (userError || !user) return reply({ error: "Unauthorized" }, 401);
+
+  let body: { action?: string; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean };
+  try { body = await req.json(); } catch { return reply({ error: "Invalid JSON" }, 400); }
+
+  const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  const isAdmin = profile?.role === "admin";
+
+  if (body.action === "update_settings") {
+    if (!isAdmin) return reply({ error: "Admin only" }, 403);
+    const sb = Number(body.smallBlind), bb = Number(body.bigBlind), rake = Number(body.rakeBasisPoints ?? 0);
+    if (!Number.isSafeInteger(sb) || !Number.isSafeInteger(bb) || sb < 1 || bb <= sb) return reply({ error: "Blind values invalid" }, 400);
+    if (!Number.isInteger(rake) || rake < 0 || rake > 10000) return reply({ error: "Rake must be 0-10000 basis points" }, 400);
+    const { data: old } = await adminClient.from("game_settings").select("*").eq("id", true).single();
+    const { error } = await adminClient.from("game_settings").update({ small_blind: sb, big_blind: bb, rake_basis_points: rake, updated_at: new Date().toISOString(), updated_by: user.id }).eq("id", true);
+    if (error) return reply({ error: error.message }, 500);
+    await adminClient.from("admin_audit_logs").insert({ admin_id: user.id, event_type: "settings_updated", details: { before: old, after: { small_blind: sb, big_blind: bb, rake_basis_points: rake } } });
+    return reply({ ok: true });
+  }
+
+  if (body.action === "request_join" || body.action === "request_rebuy") {
+    if (!body.tableId) return reply({ error: "tableId required" }, 400);
+    if (body.action === "request_rebuy" && ![5000,10000,15000,20000].includes(Number(body.amount))) return reply({ error: "Invalid rebuy amount" }, 400);
+    const tableCheck = await adminClient.from("tables").select("id").eq("id", body.tableId).maybeSingle();
+    if (!tableCheck.data) return reply({ error: "Table not found" }, 404);
+    const table = body.action === "request_join" ? "join_requests" : "rebuy_requests";
+    const row = body.action === "request_join" ? { user_id: user.id, table_id: body.tableId } : { user_id: user.id, table_id: body.tableId, amount: Number(body.amount) };
+    const { data, error } = await adminClient.from(table).insert(row).select().single();
+    if (error) return reply({ error: error.message }, 500);
+    return reply({ ok: true, request: data });
+  }
+
+  if (body.action === "decide_join" || body.action === "decide_rebuy") {
+    if (!isAdmin) return reply({ error: "Admin only" }, 403);
+    if (!body.requestId || !["approved","denied"].includes(String(body.accepted ? "approved" : "denied"))) return reply({ error: "requestId and accepted required" }, 400);
+    const table = body.action === "decide_join" ? "join_requests" : "rebuy_requests";
+    const { data: request, error: readError } = await adminClient.from(table).select("*").eq("id", body.requestId).eq("status", "pending").single();
+    if (readError || !request) return reply({ error: "Pending request not found" }, 404);
+    const { data, error } = await adminClient.from(table).update({ status: body.accepted ? "approved" : "denied", decided_at: new Date().toISOString(), decided_by: user.id }).eq("id", body.requestId).select().single();
+    if (error) return reply({ error: error.message }, 500);
+    await adminClient.from("admin_audit_logs").insert({ admin_id: user.id, event_type: body.action, target_user_id: request.user_id, table_id: request.table_id, details: { request_id: request.id, accepted: !!body.accepted, amount: request.amount ?? null } });
+    // Seat allocation and chip credit must be performed by a separate transactional RPC before production.
+    return reply({ ok: true, request: data, note: "Approval recorded; seat/chip ledger transaction still needs production RPC." });
+  }
+
+  if (body.action === "record_consent") {
+    if (!body.termsVersion || body.accepted !== true) return reply({ error: "Explicit acceptance and termsVersion required" }, 400);
+    const { data, error } = await adminClient.from("terms_consents").upsert({ user_id: user.id, terms_version: body.termsVersion, accepted: true }, { onConflict: "user_id,terms_version" }).select().single();
+    if (error) return reply({ error: error.message }, 500);
+    return reply({ ok: true, consent: data });
+  }
+
+  return reply({ error: "Unsupported action" }, 400);
+});
