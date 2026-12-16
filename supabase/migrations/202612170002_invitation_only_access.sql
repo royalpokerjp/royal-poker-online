@@ -4,6 +4,7 @@ create extension if not exists pgcrypto;
 
 alter table public.profiles
   add column if not exists invite_accepted_at timestamptz;
+grant select on table public.profiles to authenticated;
 
 create table if not exists public.invitation_codes (
   id uuid primary key default gen_random_uuid(),
@@ -22,6 +23,76 @@ create table if not exists public.invitation_redemptions (
   user_id uuid not null unique references public.profiles(id) on delete cascade,
   redeemed_at timestamptz not null default now()
 );
+
+-- Enforce invitation codes at the Auth database boundary, not only in the app UI.
+-- The first/admin account already exists; every subsequent signup must carry a valid code.
+create or replace function public.require_invitation_for_signup()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, extensions
+as $
+declare
+  v_code text := upper(trim(coalesce(new.raw_user_meta_data->>'invite_code', '')));
+  v_invitation_id uuid;
+begin
+  if v_code = '' then
+    raise exception 'An invitation code is required to register.';
+  end if;
+
+  update public.invitation_codes
+  set uses = uses + 1
+  where code_hash = encode(digest(v_code, 'sha256'), 'hex')
+    and revoked_at is null
+    and (expires_at is null or expires_at > now())
+    and uses < max_uses
+  returning id into v_invitation_id;
+
+  if v_invitation_id is null then
+    raise exception 'The invitation code is invalid, expired, revoked, or already used.';
+  end if;
+
+  new.raw_user_meta_data := coalesce(new.raw_user_meta_data, '{}'::jsonb) - 'invite_code';
+  new.raw_app_meta_data := jsonb_set(
+    coalesce(new.raw_app_meta_data, '{}'::jsonb),
+    '{royal_invitation_id}',
+    to_jsonb(v_invitation_id::text),
+    true
+  );
+  return new;
+end;
+$;
+
+drop trigger if exists royal_require_invitation_before_signup on auth.users;
+create trigger royal_require_invitation_before_signup
+before insert on auth.users
+for each row execute function public.require_invitation_for_signup();
+
+create or replace function public.create_profile_for_new_user()
+returns trigger language plpgsql security definer
+set search_path = public
+as $function$
+declare
+  v_invitation_id uuid;
+begin
+  v_invitation_id := nullif(new.raw_app_meta_data->>'royal_invitation_id', '')::uuid;
+  insert into public.profiles(id, display_name, role, invite_accepted_at)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data->>'display_name', 'Player'),
+    'player',
+    case when v_invitation_id is not null then now() else null end
+  )
+  on conflict (id) do nothing;
+
+  if v_invitation_id is not null then
+    insert into public.invitation_redemptions(invitation_id, user_id)
+    values (v_invitation_id, new.id)
+    on conflict (user_id) do nothing;
+  end if;
+  return new;
+end;
+$function$;
 
 alter table public.invitation_codes enable row level security;
 alter table public.invitation_redemptions enable row level security;
