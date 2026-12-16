@@ -86,6 +86,20 @@ export default function App() {
     setBusy(false);
     setMessage(error ? '登録失敗：' + error.message : data.session ? '招待を確認しました。アカウントを作成しました。' : '確認メールを送信しました。認証後、同じ端末でログインしてください。');
   }
+  async function createInvitation() {
+    if (!supabase || profile?.role !== 'admin') return;
+    setBusy(true);
+    const { data, error } = await supabase.functions.invoke('manage', {
+      body: { action: 'create_invitation', inviteUses: 1 }
+    });
+    setBusy(false);
+    if (error || !data?.code) {
+      Alert.alert('招待コードを発行できません', error?.message ?? data?.error ?? '管理者設定を確認してください。');
+      return;
+    }
+    Alert.alert('招待コードを発行しました', data.code + '\n\nこのコードは一度だけ表示されます。招待する相手に安全な方法で共有してください。');
+  }
+
   async function signOut() {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
@@ -104,7 +118,7 @@ export default function App() {
           <Text style={s.heading}>ログイン中</Text>
           <Text style={s.body}>{session.user.email}</Text>
           <Text style={s.role}>権限：{profile?.role ?? '確認中'}</Text>
-          {profile?.role === 'admin' && <Text style={s.admin}>ADMIN CONTROL</Text>}
+          {profile?.role === 'admin' && <><Text style={s.admin}>ADMIN CONTROL</Text><TouchableOpacity style={s.secondary} disabled={busy} onPress={createInvitation}><Text style={s.secondaryText}>招待コードを発行</Text></TouchableOpacity></>}
           <TouchableOpacity style={s.button} onPress={signOut}><Text style={s.buttonText}>ログアウト</Text></TouchableOpacity>
         </> : <>
           <Text style={s.heading}>アカウント / ログイン</Text>
