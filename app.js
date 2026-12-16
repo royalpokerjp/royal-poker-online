@@ -9,6 +9,38 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
     setStatus('Supabase設定を読み込めません。ページを再読み込みしてください。'); return;
   }
   const client=window.supabase.createClient(window.ROYAL_POKER_SUPABASE_URL,window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY);
+  window.royalPokerClient=client;
+  const adminCard=$('adminRequestsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
+  const loadAdminRequests=async()=>{
+    adminStatus.textContent='申請を読み込み中…'; adminList.replaceChildren();
+    const [joins,rebuy]=await Promise.all([
+      client.from('join_requests').select('id,table_id,user_id,requested_at,status,profiles(display_name)').eq('status','pending').order('requested_at'),
+      client.from('rebuy_requests').select('id,table_id,user_id,amount,requested_at,status,profiles(display_name)').eq('status','pending').order('requested_at')
+    ]);
+    if(joins.error||rebuy.error){adminStatus.textContent='取得エラー：'+(joins.error?.message||rebuy.error?.message);return;}
+    const rows=[...(joins.data||[]).map(x=>({...x,kind:'参加申請',action:'decide_join'})),...(rebuy.data||[]).map(x=>({...x,kind:'リバイ申請',action:'decide_rebuy'}))];
+    if(!rows.length){adminStatus.textContent='未処理の申請はありません。';return;}
+    adminStatus.textContent=rows.length+'件の未処理申請';
+    rows.forEach(item=>{
+      const card=document.createElement('div');card.className='rule-row';card.style.cssText='display:block;padding:14px 0';
+      const title=document.createElement('strong');title.textContent=item.kind+'：'+(item.profiles?.display_name||item.user_id);
+      const detail=document.createElement('p');detail.className='micro';detail.textContent=(item.amount?Number(item.amount).toLocaleString()+'チップ / ':'')+'申請日時 '+new Date(item.requested_at).toLocaleString('ja-JP');
+      const actions=document.createElement('div');actions.className='auth-actions';
+      for(const [label,accepted] of [['承認',true],['拒否',false]]){
+        const btn=document.createElement('button');btn.className=accepted?'gold-btn':'outline-btn';btn.textContent=label;
+        btn.addEventListener('click',async()=>{
+          btn.disabled=true;adminStatus.textContent='処理中…';
+          const {data,error}=await client.functions.invoke('manage',{body:{action:item.action,requestId:item.id,accepted}});
+          if(error||data?.error){adminStatus.textContent='処理できません：'+(data?.error||error?.message||'Edge Function未設定の可能性があります');btn.disabled=false;return;}
+          adminStatus.textContent='判定を記録しました。';await loadAdminRequests();
+        });
+        actions.appendChild(btn);
+      }
+      card.append(title,detail,actions);adminList.appendChild(card);
+    });
+  };
+  $('refreshRequestsBtn').addEventListener('click',loadAdminRequests);
+
   const refresh=async(session)=>{
     if(!session?.user){profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;return;}
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
@@ -16,6 +48,8 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
     if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
     profileLabel.textContent='ログイン中：'+(data?.display_name||session.user.email)+' / 権限：'+(data?.role||'未作成');
     setStatus('Supabaseにログインしています。');
+    adminCard.hidden=data?.role!=='admin';
+    if(data?.role==='admin') await loadAdminRequests();
   };
   signIn.addEventListener('click',async()=>{
     const email=$('authEmail').value.trim(),password=$('authPassword').value;
