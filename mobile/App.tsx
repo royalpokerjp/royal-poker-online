@@ -80,7 +80,7 @@ export default function App() {
     if (inviteCode.trim().length < 8) return setMessage('有効な招待コードを入力してください。');
     await SecureStore.setItemAsync('royal_pending_invite', inviteCode.trim().toUpperCase());
     setBusy(true);
-    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: displayName.trim() || 'Player' } } });
+    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: displayName.trim() || 'Player', invite_code: inviteCode.trim().toUpperCase() } } });
     if (!error && data.session) await redeemPendingInvite();
     if (error) await SecureStore.deleteItemAsync('royal_pending_invite');
     setBusy(false);
