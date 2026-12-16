@@ -24,6 +24,7 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('準備中…');
 
@@ -51,20 +52,39 @@ export default function App() {
     return () => { alive = false; };
   }, [session]);
 
+  async function redeemPendingInvite() {
+    if (!supabase) return false;
+    const pending = await SecureStore.getItemAsync('royal_pending_invite');
+    if (!pending) return true;
+    const { data, error } = await supabase.rpc('redeem_invitation', { p_code: pending });
+    if (error || data !== true) {
+      setMessage(error ? '招待コード確認エラー：' + error.message : '招待コードが無効か、使用済みです。管理者に確認してください。');
+      return false;
+    }
+    await SecureStore.deleteItemAsync('royal_pending_invite');
+    setInviteCode('');
+    return true;
+  }
+
   async function signIn() {
     if (!supabase) return setMessage('Supabase設定がありません。');
     setBusy(true);
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (!error) await redeemPendingInvite();
     setBusy(false);
     setMessage(error ? 'ログイン失敗：' + error.message : 'ログインしました');
   }
   async function signUp() {
     if (!supabase) return setMessage('Supabase設定がありません。');
     if (password.length < 8) return setMessage('パスワードは8文字以上にしてください。');
+    if (inviteCode.trim().length < 8) return setMessage('有効な招待コードを入力してください。');
+    await SecureStore.setItemAsync('royal_pending_invite', inviteCode.trim().toUpperCase());
     setBusy(true);
     const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: displayName.trim() || 'Player' } } });
+    if (!error && data.session) await redeemPendingInvite();
+    if (error) await SecureStore.deleteItemAsync('royal_pending_invite');
     setBusy(false);
-    setMessage(error ? '登録失敗：' + error.message : data.session ? 'アカウントを作成しました' : '確認メールを送信しました。メール認証後にログインしてください。');
+    setMessage(error ? '登録失敗：' + error.message : data.session ? '招待を確認しました。アカウントを作成しました。' : '確認メールを送信しました。認証後、同じ端末でログインしてください。');
   }
   async function signOut() {
     if (!supabase) return;
@@ -91,6 +111,7 @@ export default function App() {
           <TextInput style={s.input} placeholder="メールアドレス" placeholderTextColor="#888" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail}/>
           <TextInput style={s.input} placeholder="パスワード" placeholderTextColor="#888" secureTextEntry value={password} onChangeText={setPassword}/>
           <TextInput style={s.input} placeholder="表示名（新規登録時）" placeholderTextColor="#888" value={displayName} onChangeText={setDisplayName}/>
+          <TextInput style={s.input} placeholder="招待コード（新規登録時）" placeholderTextColor="#888" autoCapitalize="characters" value={inviteCode} onChangeText={setInviteCode}/>
           <TouchableOpacity style={s.button} disabled={busy} onPress={signIn}>{busy ? <ActivityIndicator color="#111"/> : <Text style={s.buttonText}>ログイン</Text>}</TouchableOpacity>
           <TouchableOpacity style={s.secondary} disabled={busy} onPress={signUp}><Text style={s.secondaryText}>新規登録</Text></TouchableOpacity>
         </>}
