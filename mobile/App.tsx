@@ -81,10 +81,9 @@ export default function App() {
     await SecureStore.setItemAsync('royal_pending_invite', inviteCode.trim().toUpperCase());
     setBusy(true);
     const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: displayName.trim() || 'Player', invite_code: inviteCode.trim().toUpperCase() } } });
-    if (!error && data.session) await redeemPendingInvite();
-    if (error) await SecureStore.deleteItemAsync('royal_pending_invite');
+    if (!error) await SecureStore.deleteItemAsync('royal_pending_invite');
     setBusy(false);
-    setMessage(error ? '登録失敗：' + error.message : data.session ? '招待を確認しました。アカウントを作成しました。' : '確認メールを送信しました。認証後、同じ端末でログインしてください。');
+    setMessage(error ? '登録失敗：' + error.message : data.session ? '招待を確認しました。アカウントを作成しました。' : '招待を確認して登録しました。確認メールを認証後、ログインしてください。');
   }
   async function createInvitation() {
     if (!supabase || profile?.role !== 'admin') return;
