@@ -6,6 +6,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "plugins": ["expo-secure-store"],
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "jp.royalpoker.app"
