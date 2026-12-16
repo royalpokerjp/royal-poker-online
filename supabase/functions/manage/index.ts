@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
 
   if (body.action === "decide_join" || body.action === "decide_rebuy") {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
-    if (!body.requestId || !["approved","denied"].includes(String(body.accepted ? "approved" : "denied"))) return reply({ error: "requestId and accepted required" }, 400);
+    if (!body.requestId || typeof body.accepted !== "boolean") return reply({ error: "requestId and accepted boolean required" }, 400);
     const table = body.action === "decide_join" ? "join_requests" : "rebuy_requests";
     const { data: request, error: readError } = await adminClient.from(table).select("*").eq("id", body.requestId).eq("status", "pending").single();
     if (readError || !request) return reply({ error: "Pending request not found" }, 404);
