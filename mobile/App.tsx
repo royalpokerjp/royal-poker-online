@@ -16,6 +16,8 @@ const supabase: SupabaseClient | null = url && anon ? createClient(url, anon, {
 }) : null;
 
 type Profile = { display_name: string; role: 'player' | 'admin' };
+type PokerTable = { id: string; name: string; status: 'waiting' | 'playing' | 'paused'; max_players: number };
+type Seat = { user_id: string; seat_no: number; stack: number; profiles?: { display_name?: string } | null };
 const gold = '#D8B65C';
 
 export default function App() {
@@ -27,6 +29,10 @@ export default function App() {
   const [inviteCode, setInviteCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('準備中…');
+  const [tables, setTables] = useState<PokerTable[]>([]);
+  const [selectedTable, setSelectedTable] = useState<string | null>(null);
+  const [seats, setSeats] = useState<Seat[]>([]);
+  const [liveState, setLiveState] = useState('接続待ち');
 
   useEffect(() => {
     if (!supabase) { setMessage('Supabase設定が必要です。'); return; }
@@ -51,6 +57,57 @@ export default function App() {
     loadProfile();
     return () => { alive = false; };
   }, [session]);
+
+  useEffect(() => {
+    if (!supabase || !session?.user || !profile) {
+      setTables([]); setSeats([]); setSelectedTable(null); return;
+    }
+    let active = true;
+    let channel: any = null;
+    async function loadSeats(tableId: string) {
+      const { data, error } = await supabase!.from('table_seats')
+        .select('user_id,seat_no,stack,profiles(display_name)')
+        .eq('table_id', tableId).order('seat_no');
+      if (!active) return;
+      if (error) { setLiveState('座席取得エラー：' + error.message); return; }
+      setSeats((data ?? []) as unknown as Seat[]);
+    }
+    async function loadLobby() {
+      const { data: access, error: accessError } = await supabase!.rpc('has_app_access');
+      if (!active) return;
+      if (accessError || access !== true) { setLiveState('招待の有効化を確認できません'); return; }
+      const { data, error } = await supabase!.from('tables').select('id,name,status,max_players').order('created_at');
+      if (!active) return;
+      if (error) { setLiveState('ロビー取得エラー：' + error.message); return; }
+      const list = (data ?? []) as PokerTable[];
+      setTables(list);
+      const chosen = selectedTable && list.some(t => t.id === selectedTable) ? selectedTable : list[0]?.id ?? null;
+      if (chosen !== selectedTable) setSelectedTable(chosen);
+      if (chosen) await loadSeats(chosen);
+      setLiveState('リアルタイム接続中');
+    }
+    loadLobby();
+    channel = supabase.channel('royal-lobby-' + session.user.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tables' }, () => { loadLobby(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'table_seats' }, () => {
+        if (selectedTable) loadSeats(selectedTable); else loadLobby();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'hands' }, () => setLiveState('対戦テーブルに更新があります'))
+      .subscribe((status: string) => {
+        if (status === 'SUBSCRIBED') setLiveState('リアルタイム接続中');
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') setLiveState('通信を再接続中…');
+      });
+    return () => { active = false; if (channel) supabase!.removeChannel(channel); };
+  }, [session, profile?.role, selectedTable]);
+
+  async function requestSeat(tableId: string) {
+    if (!supabase) return;
+    setBusy(true);
+    const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'request_join', tableId } });
+    setBusy(false);
+    Alert.alert(error || data?.error ? '参加申請できません' : '参加申請を送信しました',
+      error?.message ?? data?.error ?? '管理者の承認を待ってください。');
+  }
 
   async function redeemPendingInvite() {
     if (!supabase) return false;
@@ -130,11 +187,21 @@ export default function App() {
         </>}
         <Text style={s.message}>{message}</Text>
       </View>
-      <View style={s.panel}>
-        <Text style={s.section}>TABLE 01</Text>
-        <Text style={s.heading}>9 MAX · BLINDS 100 / 200</Text>
-        <View style={s.table}><Text style={s.tableLabel}>ROYAL TABLE</Text><Text style={s.pot}>POT 300</Text><Text style={s.cards}>A♠　K♥　Q♣</Text><Text style={s.tableLabel}>オンライン対戦機能は開発中</Text></View>
-      </View>
+      {session && profile && <View style={s.panel}>
+        <Text style={s.section}>LIVE PRIVATE LOBBY</Text>
+        <Text style={s.heading}>テーブル一覧</Text>
+        <Text style={s.live}>{liveState}</Text>
+        {tables.length === 0 ? <Text style={s.message}>テーブルがありません。管理者に確認してください。</Text> : tables.map(table => <TouchableOpacity key={table.id} style={[s.tableRow, selectedTable === table.id && s.tableRowActive]} onPress={() => setSelectedTable(table.id)}>
+          <View style={{flex:1}}><Text style={s.tableName}>{table.name}</Text><Text style={s.tableMeta}>{table.status === 'waiting' ? '待機中' : table.status === 'playing' ? '対戦中' : '一時停止'} · {table.max_players} MAX</Text></View>
+          <Text style={s.seatCount}>{selectedTable === table.id ? seats.length : '—'}/{table.max_players}</Text>
+        </TouchableOpacity>)}
+        {selectedTable && <>
+          <Text style={s.section}>SEATS · REALTIME</Text>
+          <View style={s.seatGrid}>{Array.from({length:9},(_,i)=>{const seat=seats.find(x=>x.seat_no===i+1);return <View key={i} style={s.seat}><Text style={s.seatNo}>SEAT {i+1}</Text><Text style={s.seatPlayer}>{seat?.profiles?.display_name ?? '空席'}</Text><Text style={s.seatStack}>{seat ? Number(seat.stack).toLocaleString()+' chips' : '—'}</Text></View>;})}</View>
+          <TouchableOpacity style={s.button} disabled={busy} onPress={() => requestSeat(selectedTable)}><Text style={s.buttonText}>このテーブルに参加申請</Text></TouchableOpacity>
+        </>}
+      </View>}
+      {!session && <View style={s.panel}><Text style={s.section}>PRIVATE TABLE</Text><Text style={s.heading}>招待された方のみ参加できます</Text><Text style={s.body}>ログインするとリアルタイムロビーが表示されます。</Text></View>}
       <Text style={s.footer}>FREE PLAY CHIPS ONLY</Text>
     </ScrollView>
   </SafeAreaView>;
@@ -156,5 +223,11 @@ const s = StyleSheet.create({
   secondaryText:{color:gold,fontWeight:'700'},message:{color:'#AAA',fontSize:12,marginTop:14},
   table:{backgroundColor:'#064B3B',borderColor:gold,borderWidth:5,borderRadius:120,minHeight:230,alignItems:'center',justifyContent:'center',padding:20,marginTop:8},
   tableLabel:{color:'#D7C68F',letterSpacing:2,fontSize:11},pot:{color:'#FFF',fontSize:23,fontWeight:'800',marginTop:22},cards:{color:'#FFF',fontSize:21,marginVertical:20},
+  live:{color:'#8BCB9B',fontSize:12,marginBottom:12},
+  tableRow:{flexDirection:'row',alignItems:'center',backgroundColor:'#080807',borderColor:'#393326',borderWidth:1,borderRadius:12,padding:14,marginBottom:8},
+  tableRowActive:{borderColor:gold},tableName:{color:'#F4E8C5',fontWeight:'700',fontSize:16},tableMeta:{color:'#AAA',fontSize:12,marginTop:4},seatCount:{color:gold,fontWeight:'800',fontSize:16},
+  seatGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',marginTop:6},
+  seat:{width:'31.5%',backgroundColor:'#080807',borderColor:'#51452B',borderWidth:1,borderRadius:10,padding:8,marginBottom:8,minHeight:72},
+  seatNo:{color:gold,fontSize:9,letterSpacing:1},seatPlayer:{color:'#F4E8C5',fontSize:12,fontWeight:'700',marginTop:5},seatStack:{color:'#AAA',fontSize:10,marginTop:3},
   footer:{color:'#8C8060',letterSpacing:4,textAlign:'center',fontSize:10,marginTop:8}
 });
