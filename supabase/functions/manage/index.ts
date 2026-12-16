@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return reply({ error: "Unauthorized" }, 401);
 
-  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean };
+  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean };
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON" }, 400); }
 
   const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
@@ -48,6 +48,22 @@ Deno.serve(async (req) => {
     return reply({ ok: true, invitation: data, code });
   }
 
+  if (body.action === "set_table_open") {
+    if (!isAdmin) return reply({ error: "Admin only" }, 403);
+    if (!body.tableId || typeof body.isOpen !== "boolean") return reply({ error: "tableId and isOpen required" }, 400);
+    const { data, error } = await adminClient.from("tables").update({ is_open: body.isOpen }).eq("id", body.tableId).select("id,name,is_open").single();
+    if (error) return reply({ error: error.message }, 500);
+    await adminClient.from("admin_audit_logs").insert({ admin_id: user.id, table_id: body.tableId, event_type: body.isOpen ? "table_opened" : "table_closed", details: { is_open: body.isOpen } });
+    return reply({ ok: true, table: data });
+  }
+
+  if (body.action === "leave_table") {
+    if (!body.tableId) return reply({ error: "tableId required" }, 400);
+    const { data, error } = await adminClient.rpc("leave_table", { p_table_id: body.tableId, p_user_id: user.id });
+    if (error) return reply({ error: error.message }, 400);
+    return reply({ ok: true, exit: data?.[0] ?? null, message: "Exit chips were recorded and removed from the table." });
+  }
+
   if (body.action === "update_settings") {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     const sb = Number(body.smallBlind), bb = Number(body.bigBlind), rake = Number(body.rakeBasisPoints ?? 0);
@@ -63,8 +79,9 @@ Deno.serve(async (req) => {
   if (body.action === "request_join" || body.action === "request_rebuy") {
     if (!body.tableId) return reply({ error: "tableId required" }, 400);
     if (body.action === "request_rebuy" && ![5000,10000,15000,20000].includes(Number(body.amount))) return reply({ error: "Invalid rebuy amount" }, 400);
-    const tableCheck = await adminClient.from("tables").select("id").eq("id", body.tableId).maybeSingle();
+    const tableCheck = await adminClient.from("tables").select("id,is_open").eq("id", body.tableId).maybeSingle();
     if (!tableCheck.data) return reply({ error: "Table not found" }, 404);
+    if (body.action === "request_join" && tableCheck.data.is_open !== true) return reply({ error: "This table is closed by the administrator." }, 403);
     const table = body.action === "request_join" ? "join_requests" : "rebuy_requests";
     const row = body.action === "request_join" ? { user_id: user.id, table_id: body.tableId } : { user_id: user.id, table_id: body.tableId, amount: Number(body.amount) };
     const { data, error } = await adminClient.from(table).insert(row).select().single();
