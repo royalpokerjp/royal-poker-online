@@ -18,8 +18,8 @@ update public.profiles set role = 'admin' where id = '<verified-auth-user-uuid>'
 Do not expose an admin promotion endpoint to players.
 
 ## Current limitations that must be closed before real launch
-- Create profiles automatically on auth signup (database trigger is not included yet).
-- Replace approval recording with atomic SQL RPCs that allocate seats and credit free-play chips exactly once.
+- The migration creates profiles automatically on auth signup using a database trigger; verify this after applying the migration.
+- Replace approval recording with atomic SQL RPCs that allocate seats and credit free-play chips exactly once. The current function only records the decision; it does not yet allocate seats or chips.
 - Implement a complete server-authoritative Hold'em state machine, deck/shuffle, hand evaluation, side pots, showdown and equity calculations. Current demo client must never determine cards, winners or chip balances.
 - Ensure admin hole-card inspection requires the disclosed consent and writes an audit log on every view.
 - Add transaction ledger and rake accounting in free-play chips only; define and test rake cap/rounding.
