@@ -19,11 +19,34 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return reply({ error: "Unauthorized" }, 401);
 
-  let body: { action?: string; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean };
+  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean };
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON" }, 400); }
 
   const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
   const isAdmin = profile?.role === "admin";
+
+  if (body.action === "create_invitation") {
+    if (!isAdmin) return reply({ error: "Admin only" }, 403);
+    const maxUses = Number(body.inviteUses ?? 1);
+    if (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 100) return reply({ error: "inviteUses must be 1-100" }, 400);
+    const bytes = new Uint8Array(12);
+    crypto.getRandomValues(bytes);
+    const code = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
+    const codeHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+    const expiresAt = body.inviteExpiresAt ? new Date(body.inviteExpiresAt) : null;
+    if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now())) return reply({ error: "Invalid invite expiry" }, 400);
+    const { data, error } = await adminClient.from("invitation_codes").insert({
+      code_hash: codeHash, max_uses: maxUses, created_by: user.id,
+      expires_at: expiresAt?.toISOString() ?? null
+    }).select("id,max_uses,expires_at,created_at").single();
+    if (error) return reply({ error: error.message }, 500);
+    await adminClient.from("admin_audit_logs").insert({
+      admin_id: user.id, event_type: "invitation_created",
+      details: { invitation_id: data.id, max_uses: maxUses, expires_at: data.expires_at }
+    });
+    return reply({ ok: true, invitation: data, code });
+  }
 
   if (body.action === "update_settings") {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
