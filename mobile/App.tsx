@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { createClient, Session, SupabaseClient } from '@supabase/supabase-js';
+import GameTableScreen from './GameTableScreen';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 const anon = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
@@ -33,6 +34,7 @@ export default function App() {
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [seats, setSeats] = useState<Seat[]>([]);
   const [liveState, setLiveState] = useState('接続待ち');
+  const [showGame, setShowGame] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setMessage('Supabase設定が必要です。'); return; }
@@ -184,6 +186,8 @@ export default function App() {
     setMessage(error ? error.message : 'ログアウトしました');
   }
 
+  if (showGame && selectedTable) return <GameTableScreen tableName={tables.find(t => t.id === selectedTable)?.name ?? 'ROYAL TABLE 01'} onBack={() => setShowGame(false)} />;
+
   return <SafeAreaView style={s.safe}>
     <StatusBar barStyle="light-content" />
     <ScrollView contentContainerStyle={s.page}>
@@ -224,6 +228,7 @@ export default function App() {
           <Text style={s.section}>SEATS · REALTIME</Text>
           <View style={s.seatGrid}>{Array.from({length:9},(_,i)=>{const seat=seats.find(x=>x.seat_no===i+1);return <View key={i} style={s.seat}><Text style={s.seatNo}>SEAT {i+1}</Text><Text style={s.seatPlayer}>{seat?.profiles?.display_name ?? '空席'}</Text><Text style={s.seatStack}>{seat ? Number(seat.stack).toLocaleString()+' chips' : '—'}</Text></View>;})}</View>
           {tables.find(t => t.id === selectedTable)?.is_open ? <TouchableOpacity style={s.button} disabled={busy} onPress={() => requestSeat(selectedTable)}><Text style={s.buttonText}>このテーブルに参加申請</Text></TouchableOpacity> : <Text style={s.message}>このテーブルは管理者がクローズしています。</Text>}
+          <TouchableOpacity style={s.secondary} onPress={() => setShowGame(true)}><Text style={s.secondaryText}>ゲーム画面デザインを確認</Text></TouchableOpacity>
           {seats.some(x => x.user_id === session.user.id) && <TouchableOpacity style={s.secondary} disabled={busy} onPress={() => leaveTable(selectedTable)}><Text style={s.secondaryText}>退席する（チップを記録して消去）</Text></TouchableOpacity>}
         </>}
       </View>}
