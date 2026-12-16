@@ -16,7 +16,7 @@ const supabase: SupabaseClient | null = url && anon ? createClient(url, anon, {
 }) : null;
 
 type Profile = { display_name: string; role: 'player' | 'admin' };
-type PokerTable = { id: string; name: string; status: 'waiting' | 'playing' | 'paused'; max_players: number };
+type PokerTable = { id: string; name: string; status: 'waiting' | 'playing' | 'paused'; max_players: number; is_open: boolean };
 type Seat = { user_id: string; seat_no: number; stack: number; profiles?: { display_name?: string } | null };
 const gold = '#D8B65C';
 
@@ -76,7 +76,7 @@ export default function App() {
       const { data: access, error: accessError } = await supabase!.rpc('has_app_access');
       if (!active) return;
       if (accessError || access !== true) { setLiveState('招待の有効化を確認できません'); return; }
-      const { data, error } = await supabase!.from('tables').select('id,name,status,max_players').order('created_at');
+      const { data, error } = await supabase!.from('tables').select('id,name,status,max_players,is_open').order('created_at');
       if (!active) return;
       if (error) { setLiveState('ロビー取得エラー：' + error.message); return; }
       const list = (data ?? []) as PokerTable[];
@@ -107,6 +107,28 @@ export default function App() {
     setBusy(false);
     Alert.alert(error || data?.error ? '参加申請できません' : '参加申請を送信しました',
       error?.message ?? data?.error ?? '管理者の承認を待ってください。');
+  }
+
+  async function setTableOpen(tableId: string, isOpen: boolean) {
+    if (!supabase || profile?.role !== 'admin') return;
+    setBusy(true);
+    const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'set_table_open', tableId, isOpen } });
+    setBusy(false);
+    if (error || data?.error) Alert.alert('変更できません', error?.message ?? data?.error);
+  }
+
+  async function leaveTable(tableId: string) {
+    if (!supabase) return;
+    Alert.alert('退席しますか？', '現在のチップ数を履歴に記録し、テーブル上のチップは消去します。', [
+      { text: 'キャンセル', style: 'cancel' },
+      { text: '退席する', style: 'destructive', onPress: async () => {
+        setBusy(true);
+        const { data, error } = await supabase!.functions.invoke('manage', { body: { action: 'leave_table', tableId } });
+        setBusy(false);
+        if (error || data?.error) Alert.alert('退席できません', error?.message ?? data?.error);
+        else Alert.alert('退席しました', '退席時のチップ数を記録しました。');
+      }}
+    ]);
   }
 
   async function redeemPendingInvite() {
@@ -191,14 +213,18 @@ export default function App() {
         <Text style={s.section}>LIVE PRIVATE LOBBY</Text>
         <Text style={s.heading}>テーブル一覧</Text>
         <Text style={s.live}>{liveState}</Text>
-        {tables.length === 0 ? <Text style={s.message}>テーブルがありません。管理者に確認してください。</Text> : tables.map(table => <TouchableOpacity key={table.id} style={[s.tableRow, selectedTable === table.id && s.tableRowActive]} onPress={() => setSelectedTable(table.id)}>
-          <View style={{flex:1}}><Text style={s.tableName}>{table.name}</Text><Text style={s.tableMeta}>{table.status === 'waiting' ? '待機中' : table.status === 'playing' ? '対戦中' : '一時停止'} · {table.max_players} MAX</Text></View>
-          <Text style={s.seatCount}>{selectedTable === table.id ? seats.length : '—'}/{table.max_players}</Text>
-        </TouchableOpacity>)}
+        {tables.length === 0 ? <Text style={s.message}>テーブルがありません。管理者に確認してください。</Text> : tables.map(table => <View key={table.id}>
+          <TouchableOpacity style={[s.tableRow, selectedTable === table.id && s.tableRowActive]} onPress={() => setSelectedTable(table.id)}>
+            <View style={{flex:1}}><Text style={s.tableName}>{table.name}</Text><Text style={s.tableMeta}>{table.is_open ? 'オープン' : 'クローズ'} · {table.status === 'waiting' ? '待機中' : table.status === 'playing' ? '対戦中' : '一時停止'} · {table.max_players} MAX</Text></View>
+            <Text style={s.seatCount}>{selectedTable === table.id ? seats.length : '—'}/{table.max_players}</Text>
+          </TouchableOpacity>
+          {profile.role === 'admin' && <TouchableOpacity style={s.secondary} disabled={busy} onPress={() => setTableOpen(table.id, !table.is_open)}><Text style={s.secondaryText}>{table.is_open ? 'このテーブルをクローズ' : 'このテーブルをオープン'}</Text></TouchableOpacity>}
+        </View>)}
         {selectedTable && <>
           <Text style={s.section}>SEATS · REALTIME</Text>
           <View style={s.seatGrid}>{Array.from({length:9},(_,i)=>{const seat=seats.find(x=>x.seat_no===i+1);return <View key={i} style={s.seat}><Text style={s.seatNo}>SEAT {i+1}</Text><Text style={s.seatPlayer}>{seat?.profiles?.display_name ?? '空席'}</Text><Text style={s.seatStack}>{seat ? Number(seat.stack).toLocaleString()+' chips' : '—'}</Text></View>;})}</View>
-          <TouchableOpacity style={s.button} disabled={busy} onPress={() => requestSeat(selectedTable)}><Text style={s.buttonText}>このテーブルに参加申請</Text></TouchableOpacity>
+          {tables.find(t => t.id === selectedTable)?.is_open ? <TouchableOpacity style={s.button} disabled={busy} onPress={() => requestSeat(selectedTable)}><Text style={s.buttonText}>このテーブルに参加申請</Text></TouchableOpacity> : <Text style={s.message}>このテーブルは管理者がクローズしています。</Text>}
+          {seats.some(x => x.user_id === session.user.id) && <TouchableOpacity style={s.secondary} disabled={busy} onPress={() => leaveTable(selectedTable)}><Text style={s.secondaryText}>退席する（チップを記録して消去）</Text></TouchableOpacity>}
         </>}
       </View>}
       {!session && <View style={s.panel}><Text style={s.section}>PRIVATE TABLE</Text><Text style={s.heading}>招待された方のみ参加できます</Text><Text style={s.body}>ログインするとリアルタイムロビーが表示されます。</Text></View>}
