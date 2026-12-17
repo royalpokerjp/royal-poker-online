@@ -39,6 +39,7 @@ export default function App() {
   const [joinChips, setJoinChips] = useState('10000');
   const [entryCapInput, setEntryCapInput] = useState('20000');
   const [rebuyCapInput, setRebuyCapInput] = useState('20000');
+  const [rebuyChips, setRebuyChips] = useState('5000');
   const [liveState, setLiveState] = useState('接続待ち');
   const [showGame, setShowGame] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -145,7 +146,8 @@ export default function App() {
 
   async function requestSeat(tableId: string, seatNo: number) {
     const chips = Number(joinChips);
-    if (!Number.isInteger(chips) || chips < 5000 || chips > 50000 || chips % 5000 !== 0) { Alert.alert('参加チップ数', '5,000〜50,000の範囲で5,000刻みで選択してください。'); return; }
+    const cap = Number(tables.find(t => t.id === tableId)?.max_entry_chips ?? 50000);
+    if (!Number.isInteger(chips) || chips < 5000 || chips > cap || chips % 5000 !== 0) { Alert.alert('参加チップ数', `このテーブルの参加上限は${cap.toLocaleString()}チップです。`); return; }
     if (!supabase) return;
     setBusy(true);
     const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'request_join', tableId, seatNo, amount: chips } });
@@ -162,6 +164,18 @@ export default function App() {
     setBusy(false);
     if (error || data?.error) Alert.alert('チップを配布できません', error?.message ?? data?.error);
     else { Alert.alert('無料チップを配布しました', '申請されたチップ数を無料配布しました。次のハンド開始時に予約席へ参加します。'); if (selectedTable) { const { data: rq } = await supabase.from('join_requests').select('id,table_id,user_id,requested_seat_no,requested_chips,status,allocated_chips,profiles(display_name)').eq('table_id', selectedTable).in('status', ['queued','funded']).order('requested_at'); setReservations((rq ?? []) as unknown as SeatReservation[]); } }
+  }
+
+  async function requestRebuy(tableId: string) {
+    const amount = Number(rebuyChips);
+    const cap = Number(tables.find(t => t.id === tableId)?.max_rebuy_chips ?? 50000);
+    if (!Number.isInteger(amount) || amount < 5000 || amount > cap || amount % 5000 !== 0) { Alert.alert('リバイ申請', `このテーブルのリバイ上限は${cap.toLocaleString()}チップです。`); return; }
+    if (!supabase) return;
+    setBusy(true);
+    const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'request_rebuy', tableId, amount } });
+    setBusy(false);
+    if (error || data?.error) Alert.alert('リバイ申請できません', error?.message ?? data?.error);
+    else Alert.alert('リバイ申請を送信しました', `${amount.toLocaleString()}チップの申請を管理者に送りました。承認後に反映されます。`);
   }
 
   async function setTableOpen(tableId: string, isOpen: boolean) {
@@ -262,7 +276,7 @@ export default function App() {
           {myReservation && myReservation.table_id === selectedTable && <Text style={s.message}>予約状況：SEAT {myReservation.requested_seat_no} · {myReservation.status === 'funded' ? '無料チップ配布済み。次のハンドから参加します。' : '管理者の無料チップ配布待ち'}</Text>}
           {profile.role === 'admin' && reservations.filter(r => r.table_id === selectedTable).length > 0 && <View style={{marginTop:18}}><Text style={s.section}>SEAT RESERVATIONS · ADMIN</Text>{reservations.filter(r => r.table_id === selectedTable).map(r => <View key={r.id} style={s.tableRow}><View style={{flex:1}}><Text style={s.tableName}>{r.profiles?.display_name ?? 'Player'} · SEAT {r.requested_seat_no}</Text><Text style={s.tableMeta}>{r.status === 'funded' ? Number(r.allocated_chips ?? 0).toLocaleString()+' chips 配布済み' : '希望 '+Number(r.requested_chips).toLocaleString()+' chips · 無料配布の承認待ち'}</Text></View>{r.status === 'queued' && <TouchableOpacity style={s.button} disabled={busy} onPress={() => grantFreeChips(r.id)}><Text style={s.buttonText}>{Number(r.requested_chips).toLocaleString()} 無料配布を承認</Text></TouchableOpacity>}</View>)}</View>}
           <TouchableOpacity style={s.secondary} onPress={() => setShowGame(true)}><Text style={s.secondaryText}>ゲーム画面デザインを確認</Text></TouchableOpacity>
-          {seats.some(x => x.user_id === session.user.id) && <TouchableOpacity style={s.secondary} disabled={busy} onPress={() => leaveTable(selectedTable)}><Text style={s.secondaryText}>退席する（チップを記録して消去）</Text></TouchableOpacity>}
+          {seats.some(x => x.user_id === session.user.id) && <View style={s.capPanel}><Text style={s.section}>REBUY REQUEST</Text><Text style={s.tableMeta}>リバイ額を選択（上限 {Number(tables.find(t=>t.id===selectedTable)?.max_rebuy_chips ?? 50000).toLocaleString()} チップ）</Text><View style={s.chipChoices}>{[5000,10000,15000,20000,25000,30000,35000,40000,45000,50000].filter(n=>n<=Number(tables.find(t=>t.id===selectedTable)?.max_rebuy_chips ?? 50000)).map(n=><TouchableOpacity key={'b'+n} onPress={()=>setRebuyChips(String(n))} style={[s.chipChoice,Number(rebuyChips)===n&&s.seatSelected]}><Text style={s.secondaryText}>{n.toLocaleString()}</Text></TouchableOpacity>)}</View><TouchableOpacity style={s.button} disabled={busy} onPress={()=>requestRebuy(selectedTable)}><Text style={s.buttonText}>リバイを申請する</Text></TouchableOpacity><TouchableOpacity style={s.secondary} disabled={busy} onPress={() => leaveTable(selectedTable)}><Text style={s.secondaryText}>退席する（チップを記録して消去）</Text></TouchableOpacity></View>}
         </>}
       </View>}
       {!session && <View style={s.panel}><Text style={s.section}>OPEN TABLE</Text><Text style={s.heading}>誰でもアカウント登録できます</Text><Text style={s.body}>テーブルは管理者がオンラインにした場合のみ参加できます。</Text></View>}
@@ -291,7 +305,7 @@ const s = StyleSheet.create({
   tableRow:{flexDirection:'row',alignItems:'center',backgroundColor:'#080807',borderColor:'#393326',borderWidth:1,borderRadius:12,padding:14,marginBottom:8},
   tableRowActive:{borderColor:gold},tableName:{color:'#F4E8C5',fontWeight:'700',fontSize:16},tableMeta:{color:'#AAA',fontSize:12,marginTop:4},seatCount:{color:gold,fontWeight:'800',fontSize:16},
   seatGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',marginTop:6},
-  chipChoices:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:10},capPanel:{backgroundColor:'#17160F',borderColor:'#51452B',borderWidth:1,borderRadius:12,padding:12,marginBottom:12},chipChoice:{width:'18%',minWidth:58,backgroundColor:'#080807',borderColor:'#51452B',borderWidth:1,borderRadius:8,padding:9,alignItems:'center},
+  chipChoices:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:10},capPanel:{backgroundColor:'#17160F',borderColor:'#51452B',borderWidth:1,borderRadius:12,padding:12,marginBottom:12},chipChoice:{width:'18%',minWidth:58,backgroundColor:'#080807',borderColor:'#51452B',borderWidth:1,borderRadius:8,padding:9,alignItems:'center'},
   seat:{width:'31.5%',backgroundColor:'#080807',borderColor:'#51452B',borderWidth:1,borderRadius:10,padding:8,marginBottom:8,minHeight:72}, seatSelected:{borderColor:gold,borderWidth:2,backgroundColor:'#292313'},seatOccupied:{opacity:0.55},
   seatNo:{color:gold,fontSize:9,letterSpacing:1},seatPlayer:{color:'#F4E8C5',fontSize:12,fontWeight:'700',marginTop:5},seatStack:{color:'#AAA',fontSize:10,marginTop:3},
   footer:{color:'#8C8060',letterSpacing:4,textAlign:'center',fontSize:10,marginTop:8}
