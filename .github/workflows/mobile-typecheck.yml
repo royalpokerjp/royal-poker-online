@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - "mobile/**"
+      - "supabase/functions/**"
+      - "supabase/migrations/**"
       - ".github/workflows/mobile-typecheck.yml"
   pull_request:
     paths:
