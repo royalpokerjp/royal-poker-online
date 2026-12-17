@@ -106,9 +106,15 @@ Deno.serve(async (req) => {
       return reply({ ok: true, request: data });
     }
     const rebuyAmount = Number(body.amount), rebuyCap = Number(tableCheck.data.max_rebuy_chips ?? 50000);
+    if (tableCheck.data.is_open !== true) return reply({ error: "このテーブルは現在オフラインです。" }, 403);
     if (!Number.isInteger(rebuyAmount) || rebuyAmount < 5000 || rebuyAmount > rebuyCap || rebuyAmount % 5000 !== 0) return reply({ error: `リバイ額は5,000〜テーブル上限 ${rebuyCap.toLocaleString()} の5,000刻みで選択してください。` }, 400);
+    const { data: seat } = await adminClient.from("table_seats").select("user_id").eq("table_id", body.tableId).eq("user_id", user.id).maybeSingle();
+    if (!seat) return reply({ error: "このテーブルに着席しているプレイヤーのみ申請できます。" }, 403);
+    const { data: pending } = await adminClient.from("rebuy_requests").select("id").eq("table_id", body.tableId).eq("user_id", user.id).eq("status", "pending").maybeSingle();
+    if (pending) return reply({ error: "承認待ちのリバイ申請があります。" }, 409);
     const { data, error } = await adminClient.from("rebuy_requests").insert({ user_id: user.id, table_id: body.tableId, amount: rebuyAmount }).select().single();
     if (error) return reply({ error: error.message }, 500);
+    await adminClient.from("admin_audit_logs").insert({ admin_id: user.id, event_type: "rebuy_requested", target_user_id: user.id, table_id: body.tableId, details: { request_id: data.id, amount: rebuyAmount, table_limit: rebuyCap } });
     return reply({ ok: true, request: data });
   }
 
