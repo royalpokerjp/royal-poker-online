@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     const sb = Number(body.smallBlind), bb = Number(body.bigBlind), rake = Number(body.rakeBasisPoints ?? 0);
     if (!Number.isSafeInteger(sb) || !Number.isSafeInteger(bb) || sb < 1 || bb <= sb) return reply({ error: "Blind values invalid" }, 400);
-    if (!Number.isInteger(rake) || rake < 0 || rake > 10000) return reply({ error: "Rake must be 0-10000 basis points" }, 400);
+    if (!Number.isInteger(rake) || rake < 0 || rake > 1000) return reply({ error: "Rake must be 0-1000 basis points (0-10%)" }, 400);
     const { data: old } = await adminClient.from("game_settings").select("*").eq("id", true).single();
     const { error } = await adminClient.from("game_settings").update({ small_blind: sb, big_blind: bb, rake_basis_points: rake, updated_at: new Date().toISOString(), updated_by: user.id }).eq("id", true);
     if (error) return reply({ error: error.message }, 500);
@@ -78,7 +78,7 @@ Deno.serve(async (req) => {
 
   if (body.action === "request_join" || body.action === "request_rebuy") {
     if (!body.tableId) return reply({ error: "tableId required" }, 400);
-    if (body.action === "request_rebuy" && ![5000,10000,15000,20000].includes(Number(body.amount))) return reply({ error: "Invalid rebuy amount" }, 400);
+    if (body.action === "request_rebuy" && !(Number(body.amount) < 5000 || Number(body.amount) > 50000 || Number(body.amount) % 5000 !== 0)) return reply({ error: "Invalid rebuy amount" }, 400);
     const tableCheck = await adminClient.from("tables").select("id,is_open").eq("id", body.tableId).maybeSingle();
     if (!tableCheck.data) return reply({ error: "Table not found" }, 404);
     if (body.action === "request_join" && tableCheck.data.is_open !== true) return reply({ error: "This table is closed by the administrator." }, 403);
