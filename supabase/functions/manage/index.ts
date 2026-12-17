@@ -97,7 +97,7 @@ Deno.serve(async (req) => {
       const seatNo = Number(body.seatNo);
       if (!Number.isInteger(seatNo) || seatNo < 1 || seatNo > 9) return reply({ error: "Choose a valid seat position (1-9)." }, 400);
       if (tableCheck.data.is_open !== true) return reply({ error: "This table is offline." }, 403);
-      const { data, error } = await userClient.rpc("enqueue_table_seat", { p_table_id: body.tableId, p_user_id: user.id, p_seat_no: seatNo });
+      const { data, error } = await userClient.rpc("enqueue_table_seat", { p_table_id: body.tableId, p_user_id: user.id, p_seat_no: seatNo, p_chips: amount });
       if (error) return reply({ error: error.message }, 400);
       return reply({ ok: true, request: data });
     }
@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
     return reply({ ok: true, request: data });
   }
 
-  if (body.action === "decide_join" || body.action === "decide_rebuy") {
+  if (body.action === "decide_join" || body.action === "decide_rebuy") {\n    if (body.action === "decide_join") return reply({ error: "Seat reservation is approved through free-chip allocation." }, 400);
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     if (!body.requestId || typeof body.accepted !== "boolean") return reply({ error: "requestId and accepted boolean required" }, 400);
     const rpc = body.action === "decide_join" ? "admin_decide_join" : "admin_decide_rebuy";
