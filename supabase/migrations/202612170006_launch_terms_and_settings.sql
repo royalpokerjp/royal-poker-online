@@ -1,4 +1,5 @@
 -- Launch configuration: 20-second decisions, five default tables, rebuy increments.
+alter table public.tables add column if not exists is_open boolean not null default false;
 alter table public.game_settings
   alter column action_seconds set default 20,
   alter column extension_seconds set default 20,
