@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return reply({ error: "Unauthorized" }, 401);
 
-  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean };
+  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean; chips?: number };
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON" }, 400); }
 
   const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
@@ -55,6 +55,18 @@ Deno.serve(async (req) => {
     if (error) return reply({ error: error.message }, 500);
     await adminClient.from("admin_audit_logs").insert({ admin_id: user.id, table_id: body.tableId, event_type: body.isOpen ? "table_opened" : "table_closed", details: { is_open: body.isOpen } });
     return reply({ ok: true, table: data });
+  }
+
+  if (body.action === "grant_free_chips") {
+    if (!isAdmin) return reply({ error: "Admin only" }, 403);
+    if (!body.requestId) return reply({ error: "requestId required" }, 400);
+    const amount = Number(body.chips);
+    if (!Number.isSafeInteger(amount) || amount < 1000 || amount > 1000000) return reply({ error: "チップは1,000〜1,000,000で指定してください。" }, 400);
+    const { data, error } = await adminClient.rpc("admin_fund_queued_seat", {
+      p_request_id: body.requestId, p_admin_id: user.id, p_amount: amount
+    });
+    if (error) return reply({ error: error.message }, 400);
+    return reply({ ok: true, result: data, message: "無料チップを配布しました。次のハンド開始時に着席します。" });
   }
 
   if (body.action === "leave_table") {
