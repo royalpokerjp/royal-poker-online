@@ -44,9 +44,12 @@ alter table public.join_requests
   drop constraint if exists join_requests_status_check;
 alter table public.join_requests
   add constraint join_requests_status_check
-  check (status in ('pending','approved','denied','queued','seated'));
+  check (status in ('pending','approved','denied','queued','funded','seated'));
 alter table public.join_requests
-  add column if not exists requested_seat_no integer check (requested_seat_no between 1 and 9);
+  add column if not exists requested_seat_no integer check (requested_seat_no between 1 and 9),
+  add column if not exists allocated_chips bigint check (allocated_chips between 1000 and 1000000),
+  add column if not exists funded_by uuid references public.profiles(id),
+  add column if not exists funded_at timestamptz;
 
 create unique index if not exists one_active_seat_request_per_user_table
 on public.join_requests(table_id,user_id)
@@ -102,14 +105,14 @@ begin
   select initial_stack into v_stack from public.game_settings where id=true;
   for v_req in
     select * from public.join_requests
-    where table_id=p_table_id and status='queued'
+    where table_id=p_table_id and status='funded'
     order by requested_at, id
     for update
   loop
     if not exists(select 1 from public.table_seats where table_id=p_table_id and seat_no=v_req.requested_seat_no)
        and not exists(select 1 from public.table_seats where table_id=p_table_id and user_id=v_req.user_id) then
       insert into public.table_seats(table_id,user_id,seat_no,stack)
-      values(p_table_id,v_req.user_id,v_req.requested_seat_no,coalesce(v_stack,10000));
+      values(p_table_id,v_req.user_id,v_req.requested_seat_no,coalesce(v_req.allocated_chips,v_stack,10000));
       update public.join_requests set status='seated', decided_at=now()
       where id=v_req.id;
       v_added := v_added + 1;
@@ -123,3 +126,34 @@ end;
 $$;
 revoke all on function public.activate_queued_seats(uuid) from public, anon, authenticated;
 grant execute on function public.activate_queued_seats(uuid) to service_role;
+
+
+-- Admin grants free-play chips to a queued seat reservation. The reservation
+-- remains queued until the next-hand activation routine seats the funded player.
+create or replace function public.admin_fund_queued_seat(
+  p_request_id uuid, p_admin_id uuid, p_amount bigint
+) returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_req public.join_requests%rowtype;
+begin
+  if auth.uid() is not null and auth.uid() <> p_admin_id then raise exception 'Unauthorized'; end if;
+  if not exists(select 1 from public.profiles where id=p_admin_id and role='admin') then
+    raise exception 'Admin only';
+  end if;
+  if p_amount < 1000 or p_amount > 1000000 then raise exception 'Chip amount must be 1,000-1,000,000'; end if;
+  select * into v_req from public.join_requests where id=p_request_id for update;
+  if not found or v_req.status <> 'queued' then raise exception 'Queued reservation not found'; end if;
+  update public.join_requests
+  set status='funded', allocated_chips=p_amount, funded_by=p_admin_id, funded_at=now()
+  where id=p_request_id;
+  insert into public.admin_audit_logs(admin_id,event_type,target_user_id,table_id,details)
+  values(p_admin_id,'free_chips_granted',v_req.user_id,v_req.table_id,
+    jsonb_build_object('request_id',p_request_id,'amount',p_amount,'seat_no',v_req.requested_seat_no));
+  return jsonb_build_object('ok',true,'status','funded','amount',p_amount,'seat_no',v_req.requested_seat_no);
+end;
+$$;
+revoke all on function public.admin_fund_queued_seat(uuid,uuid,bigint) from public, anon, authenticated;
+grant execute on function public.admin_fund_queued_seat(uuid,uuid,bigint) to service_role;
