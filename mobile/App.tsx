@@ -67,6 +67,7 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     async function checkConsent() {
+      setTermsAtBottom(false);
       if (!supabase || !session?.user) { setTermsAccepted(false); return; }
       setTermsLoading(true);
       const { data, error } = await supabase.from('terms_consents').select('id').eq('user_id', session.user.id).eq('terms_version', '2026-12-17-v1').eq('accepted', true).maybeSingle();
