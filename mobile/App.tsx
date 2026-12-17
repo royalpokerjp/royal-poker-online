@@ -18,7 +18,8 @@ const supabase: SupabaseClient | null = url && anon ? createClient(url, anon, {
 
 type Profile = { display_name: string; role: 'player' | 'admin' };
 type PokerTable = { id: string; name: string; status: 'waiting' | 'playing' | 'paused'; max_players: number; is_open: boolean };
-type Seat = { user_id: string; seat_no: number; stack: number; profiles?: { display_name?: string } | null };\ntype SeatReservation = { id: string; table_id: string; user_id: string; requested_seat_no: number; requested_chips: number; status: 'queued' | 'funded'; allocated_chips?: number | null; profiles?: { display_name?: string } | null };
+type Seat = { user_id: string; seat_no: number; stack: number; profiles?: { display_name?: string } | null };
+type SeatReservation = { id: string; table_id: string; user_id: string; requested_seat_no: number; requested_chips: number; status: 'queued' | 'funded'; allocated_chips?: number | null; profiles?: { display_name?: string } | null };
 const gold = '#D8B65C';
 
 export default function App() {
@@ -31,8 +32,11 @@ export default function App() {
   const [message, setMessage] = useState('準備中…');
   const [tables, setTables] = useState<PokerTable[]>([]);
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
-  const [seats, setSeats] = useState<Seat[]>([]);\n  const [reservations, setReservations] = useState<SeatReservation[]>([]);\n  const [myReservation, setMyReservation] = useState<SeatReservation | null>(null);
-  const [selectedSeat, setSelectedSeat] = useState<number | null>(null);\n  const [joinChips, setJoinChips] = useState('10000');
+  const [seats, setSeats] = useState<Seat[]>([]);
+  const [reservations, setReservations] = useState<SeatReservation[]>([]);
+  const [myReservation, setMyReservation] = useState<SeatReservation | null>(null);
+  const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
+  const [joinChips, setJoinChips] = useState('10000');
   const [liveState, setLiveState] = useState('接続待ち');
   const [showGame, setShowGame] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -98,7 +102,12 @@ export default function App() {
         .eq('table_id', tableId).order('seat_no');
       if (!active) return;
       if (error) { setLiveState('座席取得エラー：' + error.message); return; }
-      setSeats((data ?? []) as unknown as Seat[]);\n      const { data: rq } = await supabase!.from('join_requests').select('id,table_id,user_id,requested_seat_no,requested_chips,status,allocated_chips,profiles(display_name)').eq('table_id', tableId).in('status', ['queued','funded']).order('requested_at');\n      if (!active) return;\n      const pending = (rq ?? []) as unknown as SeatReservation[];\n      if (profile?.role === 'admin') setReservations(pending);\n      setMyReservation(pending.find(r => r.user_id === session!.user.id) ?? null);
+      setSeats((data ?? []) as unknown as Seat[]);
+      const { data: rq } = await supabase!.from('join_requests').select('id,table_id,user_id,requested_seat_no,requested_chips,status,allocated_chips,profiles(display_name)').eq('table_id', tableId).in('status', ['queued','funded']).order('requested_at');
+      if (!active) return;
+      const pending = (rq ?? []) as unknown as SeatReservation[];
+      if (profile?.role === 'admin') setReservations(pending);
+      setMyReservation(pending.find(r => r.user_id === session!.user.id) ?? null);
     }
     async function loadLobby() {
       const { data: access, error: accessError } = await supabase!.rpc('has_app_access');
@@ -132,7 +141,9 @@ export default function App() {
     return () => { active = false; if (channel) supabase!.removeChannel(channel); };
   }, [session, profile?.role, selectedTable, termsAccepted]);
 
-  async function requestSeat(tableId: string, seatNo: number) {\n    const chips = Number(joinChips);\n    if (!Number.isInteger(chips) || chips < 5000 || chips > 50000 || chips % 5000 !== 0) { Alert.alert('参加チップ数', '5,000〜50,000の範囲で5,000刻みで選択してください。'); return; }
+  async function requestSeat(tableId: string, seatNo: number) {
+    const chips = Number(joinChips);
+    if (!Number.isInteger(chips) || chips < 5000 || chips > 50000 || chips % 5000 !== 0) { Alert.alert('参加チップ数', '5,000〜50,000の範囲で5,000刻みで選択してください。'); return; }
     if (!supabase) return;
     setBusy(true);
     const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'request_join', tableId, seatNo, amount: chips } });
@@ -142,7 +153,16 @@ export default function App() {
       error?.message ?? data?.error ?? '現在のハンド終了後、選択したポジションで次のハンドから参加します。');
   }
 
-  async function grantFreeChips(requestId: string) {\n    if (!supabase || profile?.role !== 'admin') return;\n    setBusy(true);\n    const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'grant_free_chips', requestId, chips: reservations.find(r => r.id === requestId)?.requested_chips } });\n    setBusy(false);\n    if (error || data?.error) Alert.alert('チップを配布できません', error?.message ?? data?.error);\n    else { Alert.alert('無料チップを配布しました', '申請されたチップ数を無料配布しました。次のハンド開始時に予約席へ参加します。'); if (selectedTable) { const { data: rq } = await supabase.from('join_requests').select('id,table_id,user_id,requested_seat_no,requested_chips,status,allocated_chips,profiles(display_name)').eq('table_id', selectedTable).in('status', ['queued','funded']).order('requested_at'); setReservations((rq ?? []) as unknown as SeatReservation[]); } }\n  }\n\n  async function setTableOpen(tableId: string, isOpen: boolean) {
+  async function grantFreeChips(requestId: string) {
+    if (!supabase || profile?.role !== 'admin') return;
+    setBusy(true);
+    const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'grant_free_chips', requestId, chips: reservations.find(r => r.id === requestId)?.requested_chips } });
+    setBusy(false);
+    if (error || data?.error) Alert.alert('チップを配布できません', error?.message ?? data?.error);
+    else { Alert.alert('無料チップを配布しました', '申請されたチップ数を無料配布しました。次のハンド開始時に予約席へ参加します。'); if (selectedTable) { const { data: rq } = await supabase.from('join_requests').select('id,table_id,user_id,requested_seat_no,requested_chips,status,allocated_chips,profiles(display_name)').eq('table_id', selectedTable).in('status', ['queued','funded']).order('requested_at'); setReservations((rq ?? []) as unknown as SeatReservation[]); } }
+  }
+
+  async function setTableOpen(tableId: string, isOpen: boolean) {
     if (!supabase || profile?.role !== 'admin') return;
     setBusy(true);
     const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'set_table_open', tableId, isOpen } });
@@ -263,7 +283,8 @@ const s = StyleSheet.create({
   live:{color:'#8BCB9B',fontSize:12,marginBottom:12},
   tableRow:{flexDirection:'row',alignItems:'center',backgroundColor:'#080807',borderColor:'#393326',borderWidth:1,borderRadius:12,padding:14,marginBottom:8},
   tableRowActive:{borderColor:gold},tableName:{color:'#F4E8C5',fontWeight:'700',fontSize:16},tableMeta:{color:'#AAA',fontSize:12,marginTop:4},seatCount:{color:gold,fontWeight:'800',fontSize:16},
-  seatGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',marginTop:6},\n  chipChoices:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:10},chipChoice:{width:'18%',minWidth:58,backgroundColor:'#080807',borderColor:'#51452B',borderWidth:1,borderRadius:8,padding:9,alignItems:'center},
+  seatGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',marginTop:6},
+  chipChoices:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:10},chipChoice:{width:'18%',minWidth:58,backgroundColor:'#080807',borderColor:'#51452B',borderWidth:1,borderRadius:8,padding:9,alignItems:'center},
   seat:{width:'31.5%',backgroundColor:'#080807',borderColor:'#51452B',borderWidth:1,borderRadius:10,padding:8,marginBottom:8,minHeight:72}, seatSelected:{borderColor:gold,borderWidth:2,backgroundColor:'#292313'},seatOccupied:{opacity:0.55},
   seatNo:{color:gold,fontSize:9,letterSpacing:1},seatPlayer:{color:'#F4E8C5',fontSize:12,fontWeight:'700',marginTop:5},seatStack:{color:'#AAA',fontSize:10,marginTop:3},
   footer:{color:'#8C8060',letterSpacing:4,textAlign:'center',fontSize:10,marginTop:8}
