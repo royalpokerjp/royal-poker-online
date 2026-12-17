@@ -78,7 +78,7 @@ Deno.serve(async (req) => {
 
   if (body.action === "request_join" || body.action === "request_rebuy") {
     if (!body.tableId) return reply({ error: "tableId required" }, 400);
-    if (body.action === "request_rebuy" && !(Number(body.amount) < 5000 || Number(body.amount) > 50000 || Number(body.amount) % 5000 !== 0)) return reply({ error: "Invalid rebuy amount" }, 400);
+    if (body.action === "request_rebuy" && (Number(body.amount) < 5000 || Number(body.amount) > 50000 || Number(body.amount) % 5000 !== 0 || !Number.isInteger(Number(body.amount)))) return reply({ error: "Invalid rebuy amount" }, 400);
     const tableCheck = await adminClient.from("tables").select("id,is_open").eq("id", body.tableId).maybeSingle();
     if (!tableCheck.data) return reply({ error: "Table not found" }, 404);
     if (body.action === "request_join" && tableCheck.data.is_open !== true) return reply({ error: "This table is closed by the administrator." }, 403);
@@ -92,14 +92,13 @@ Deno.serve(async (req) => {
   if (body.action === "decide_join" || body.action === "decide_rebuy") {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     if (!body.requestId || typeof body.accepted !== "boolean") return reply({ error: "requestId and accepted boolean required" }, 400);
-    const table = body.action === "decide_join" ? "join_requests" : "rebuy_requests";
-    const { data: request, error: readError } = await adminClient.from(table).select("*").eq("id", body.requestId).eq("status", "pending").single();
-    if (readError || !request) return reply({ error: "Pending request not found" }, 404);
-    const { data, error } = await adminClient.from(table).update({ status: body.accepted ? "approved" : "denied", decided_at: new Date().toISOString(), decided_by: user.id }).eq("id", body.requestId).select().single();
-    if (error) return reply({ error: error.message }, 500);
-    await adminClient.from("admin_audit_logs").insert({ admin_id: user.id, event_type: body.action, target_user_id: request.user_id, table_id: request.table_id, details: { request_id: request.id, accepted: !!body.accepted, amount: request.amount ?? null } });
-    // Seat allocation and chip credit must be performed by a separate transactional RPC before production.
-    return reply({ ok: true, request: data, note: "Approval recorded; seat/chip ledger transaction still needs production RPC." });
+    const rpc = body.action === "decide_join" ? "admin_decide_join" : "admin_decide_rebuy";
+    const args = body.action === "decide_join"
+      ? { p_request_id: body.requestId, p_accepted: body.accepted, p_admin_id: user.id }
+      : { p_request_id: body.requestId, p_accepted: body.accepted, p_admin_id: user.id };
+    const { data, error } = await adminClient.rpc(rpc, args);
+    if (error) return reply({ error: error.message }, 400);
+    return reply({ ok: true, result: data });
   }
 
   if (body.action === "record_consent") {
