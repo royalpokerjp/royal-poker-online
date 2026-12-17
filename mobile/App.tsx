@@ -263,7 +263,7 @@ export default function App() {
         <Text style={s.heading}>テーブル一覧</Text>
         <Text style={s.live}>{liveState}</Text>
         {tables.length === 0 ? <Text style={s.message}>{profile.role === 'admin' ? 'テーブルがありません。' : '現在オンラインのテーブルはありません。管理者が公開するまでお待ちください。'}</Text> : tables.map(table => <View key={table.id}>
-          <TouchableOpacity style={[s.tableRow, selectedTable === table.id && s.tableRowActive]} onPress={() => { setSelectedTable(table.id); setSelectedSeat(null); }}>
+          <TouchableOpacity style={[s.tableRow, selectedTable === table.id && s.tableRowActive]} onPress={() => { setSelectedTable(table.id); setSelectedSeat(null); setEntryCapInput(String(table.max_entry_chips ?? 50000)); setRebuyCapInput(String(table.max_rebuy_chips ?? 50000)); setJoinChips(String(Math.min(10000, table.max_entry_chips ?? 50000))); setRebuyChips(String(Math.min(5000, table.max_rebuy_chips ?? 50000))); }}>
             <View style={{flex:1}}><Text style={s.tableName}>{table.name}</Text><Text style={s.tableMeta}>{table.is_open ? 'オープン' : 'クローズ'} · {table.status === 'waiting' ? '待機中' : table.status === 'playing' ? '対戦中' : '一時停止'} · {table.max_players} MAX</Text><Text style={s.tableMeta}>参加上限 {Number(table.max_entry_chips ?? 50000).toLocaleString()} / リバイ上限 {Number(table.max_rebuy_chips ?? 50000).toLocaleString()}</Text></View>
             <Text style={s.seatCount}>{selectedTable === table.id ? seats.length : '—'}/{table.max_players}</Text>
           </TouchableOpacity>
