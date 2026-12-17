@@ -35,6 +35,8 @@ export default function App() {
   const [seats, setSeats] = useState<Seat[]>([]);
   const [liveState, setLiveState] = useState('接続待ち');
   const [showGame, setShowGame] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsLoading, setTermsLoading] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setMessage('Supabase設定が必要です。'); return; }
@@ -60,8 +62,30 @@ export default function App() {
     return () => { alive = false; };
   }, [session]);
 
+
   useEffect(() => {
-    if (!supabase || !session?.user || !profile) {
+    let alive = true;
+    async function checkConsent() {
+      if (!supabase || !session?.user) { setTermsAccepted(false); return; }
+      setTermsLoading(true);
+      const { data, error } = await supabase.from('terms_consents').select('id').eq('user_id', session.user.id).eq('terms_version', '2026-12-17-v1').eq('accepted', true).maybeSingle();
+      if (alive) { setTermsAccepted(!error && !!data); setTermsLoading(false); }
+    }
+    checkConsent();
+    return () => { alive = false; };
+  }, [session]);
+
+  async function acceptTerms() {
+    if (!supabase) return;
+    setBusy(true);
+    const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'record_consent', termsVersion: '2026-12-17-v1', accepted: true } });
+    setBusy(false);
+    if (error || data?.error) { Alert.alert('同意を保存できません', error?.message ?? data?.error); return; }
+    setTermsAccepted(true);
+  }
+
+  useEffect(() => {
+    if (!supabase || !session?.user || !profile || !termsAccepted) {
       setTables([]); setSeats([]); setSelectedTable(null); return;
     }
     let active = true;
@@ -100,7 +124,7 @@ export default function App() {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') setLiveState('通信を再接続中…');
       });
     return () => { active = false; if (channel) supabase!.removeChannel(channel); };
-  }, [session, profile?.role, selectedTable]);
+  }, [session, profile?.role, selectedTable, termsAccepted]);
 
   async function requestSeat(tableId: string) {
     if (!supabase) return;
@@ -185,6 +209,9 @@ export default function App() {
     const { error } = await supabase.auth.signOut();
     setMessage(error ? error.message : 'ログアウトしました');
   }
+
+
+  if (session && profile && !termsAccepted) return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content"/><ScrollView contentContainerStyle={s.page}><Text style={s.brand}>ROYAL <Text style={{color:gold}}>POKER</Text></Text><View style={s.panel}><Text style={s.section}>利用目的・運営管理権限に関する確認</Text><Text style={s.heading}>初回利用規約への同意</Text><Text style={s.body}>本サービスは、テキサスホールデムに係る戦略的思考能力、確率論的判断能力及び意思決定能力の研鑽を目的とする非換金型の競技練習環境です。ゲーム内ポイントはゲーム進行にのみ用いられ、現金その他の財産的価値を有せず、換金・譲渡・売買・賞金との交換はできません。</Text><Text style={s.body}>金銭その他の財産上の利益を賭ける行為、利用者間での賭けの合意、賞金その他の経済的利益との連動を禁止します。利用者は適用法令及び公序良俗を遵守しなければなりません。</Text><Text style={s.body}>公平性・競技環境の健全性・不正行為の抑止及びシステム監査のため、運営管理者には全テーブルの進行状況、全参加者の非公開手札を含む配布カード、各ハンドの操作・ベット履歴及び勝率情報を閲覧する特別管理権限が付与されます。この権限は監査目的に限定され、勝敗の恣意的操作を認めるものではありません。</Text><Text style={s.body}>ログイン情報、ハンド・カード・アクション履歴、チップ増減、リバイ申請及び承認履歴、退席時残高、管理者による閲覧・設定変更履歴、同意日時及び規約バージョンを運営・不正防止・監査の目的で記録します。</Text><Text style={s.body}>退席時にはその時点のゲーム内ポイントを履歴として記録したうえでテーブル上から消去します。記録数量は返還・換金・再交付を請求する権利を生じさせません。不正操作、共謀、複数アカウントの不正利用その他公平性を毀損する行為は禁止されます。</Text><Text style={s.message}>規約バージョン：2026-12-17-v1。内容を確認し、同意する場合のみ次へ進んでください。</Text><TouchableOpacity style={s.button} disabled={busy || termsLoading} onPress={acceptTerms}><Text style={s.buttonText}>内容を確認し同意する</Text></TouchableOpacity><TouchableOpacity style={s.secondary} onPress={signOut}><Text style={s.secondaryText}>同意せずログアウト</Text></TouchableOpacity></View></ScrollView></SafeAreaView>;
 
   if (showGame && selectedTable) return <GameTableScreen tableName={tables.find(t => t.id === selectedTable)?.name ?? 'ROYAL TABLE 01'} onBack={() => setShowGame(false)} />;
 
