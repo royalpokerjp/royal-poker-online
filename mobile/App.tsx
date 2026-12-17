@@ -27,12 +27,12 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('準備中…');
   const [tables, setTables] = useState<PokerTable[]>([]);
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [seats, setSeats] = useState<Seat[]>([]);
+  const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
   const [liveState, setLiveState] = useState('接続待ち');
   const [showGame, setShowGame] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -128,13 +128,14 @@ export default function App() {
     return () => { active = false; if (channel) supabase!.removeChannel(channel); };
   }, [session, profile?.role, selectedTable, termsAccepted]);
 
-  async function requestSeat(tableId: string) {
+  async function requestSeat(tableId: string, seatNo: number) {
     if (!supabase) return;
     setBusy(true);
-    const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'request_join', tableId } });
+    const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'request_join', tableId, seatNo } });
     setBusy(false);
-    Alert.alert(error || data?.error ? '参加申請できません' : '参加申請を送信しました',
-      error?.message ?? data?.error ?? '管理者の承認を待ってください。');
+    if (!error && !data?.error) setSelectedSeat(null);
+    Alert.alert(error || data?.error ? '参加予約できません' : '参加予約を受け付けました',
+      error?.message ?? data?.error ?? '現在のハンド終了後、選択したポジションで次のハンドから参加します。');
   }
 
   async function setTableOpen(tableId: string, isOpen: boolean) {
@@ -159,36 +160,19 @@ export default function App() {
     ]);
   }
 
-  async function redeemPendingInvite() {
-    if (!supabase) return false;
-    const pending = await SecureStore.getItemAsync('royal_pending_invite');
-    if (!pending) return true;
-    const { data, error } = await supabase.rpc('redeem_invitation', { p_code: pending });
-    if (error || data !== true) {
-      setMessage(error ? '招待コード確認エラー：' + error.message : '招待コードが無効か、使用済みです。管理者に確認してください。');
-      return false;
-    }
-    await SecureStore.deleteItemAsync('royal_pending_invite');
-    setInviteCode('');
-    return true;
-  }
 
   async function signIn() {
     if (!supabase) return setMessage('Supabase設定がありません。');
     setBusy(true);
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (!error) await redeemPendingInvite();
     setBusy(false);
     setMessage(error ? 'ログイン失敗：' + error.message : 'ログインしました');
   }
   async function signUp() {
     if (!supabase) return setMessage('Supabase設定がありません。');
     if (password.length < 8) return setMessage('パスワードは8文字以上にしてください。');
-    if (inviteCode.trim().length < 8) return setMessage('有効な招待コードを入力してください。');
-    await SecureStore.setItemAsync('royal_pending_invite', inviteCode.trim().toUpperCase());
     setBusy(true);
-    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: displayName.trim() || 'Player', invite_code: inviteCode.trim().toUpperCase() } } });
-    if (!error) await SecureStore.deleteItemAsync('royal_pending_invite');
+    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: displayName.trim() || 'Player' } } });
     setBusy(false);
     setMessage(error ? '登録失敗：' + error.message : data.session ? '招待を確認しました。アカウントを作成しました。' : '招待を確認して登録しました。確認メールを認証後、ログインしてください。');
   }
@@ -236,7 +220,7 @@ export default function App() {
           <TextInput style={s.input} placeholder="メールアドレス" placeholderTextColor="#888" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail}/>
           <TextInput style={s.input} placeholder="パスワード" placeholderTextColor="#888" secureTextEntry value={password} onChangeText={setPassword}/>
           <TextInput style={s.input} placeholder="表示名（新規登録時）" placeholderTextColor="#888" value={displayName} onChangeText={setDisplayName}/>
-          <TextInput style={s.input} placeholder="招待コード（新規登録時）" placeholderTextColor="#888" autoCapitalize="characters" value={inviteCode} onChangeText={setInviteCode}/>
+
           <TouchableOpacity style={s.button} disabled={busy} onPress={signIn}>{busy ? <ActivityIndicator color="#111"/> : <Text style={s.buttonText}>ログイン</Text>}</TouchableOpacity>
           <TouchableOpacity style={s.secondary} disabled={busy} onPress={signUp}><Text style={s.secondaryText}>新規登録</Text></TouchableOpacity>
         </>}
@@ -255,13 +239,13 @@ export default function App() {
         </View>)}
         {selectedTable && <>
           <Text style={s.section}>SEATS · REALTIME</Text>
-          <View style={s.seatGrid}>{Array.from({length:9},(_,i)=>{const seat=seats.find(x=>x.seat_no===i+1);return <View key={i} style={s.seat}><Text style={s.seatNo}>SEAT {i+1}</Text><Text style={s.seatPlayer}>{seat?.profiles?.display_name ?? '空席'}</Text><Text style={s.seatStack}>{seat ? Number(seat.stack).toLocaleString()+' chips' : '—'}</Text></View>;})}</View>
-          {tables.find(t => t.id === selectedTable)?.is_open ? <TouchableOpacity style={s.button} disabled={busy} onPress={() => requestSeat(selectedTable)}><Text style={s.buttonText}>このテーブルに参加申請</Text></TouchableOpacity> : <Text style={s.message}>このテーブルは管理者がクローズしています。</Text>}
+          <View style={s.seatGrid}>{Array.from({length:tables.find(t=>t.id===selectedTable)?.max_players ?? 9},(_,i)=>{const seat=seats.find(x=>x.seat_no===i+1);return <TouchableOpacity key={i} disabled={!!seat || !tables.find(t=>t.id===selectedTable)?.is_open} onPress={()=>setSelectedSeat(i+1)} style={[s.seat,selectedSeat===i+1&&s.seatSelected,!!seat&&s.seatOccupied]}><Text style={s.seatNo}>SEAT {i+1}</Text><Text style={s.seatPlayer}>{seat?.profiles?.display_name ?? (selectedSeat===i+1?'選択中':'空席')}</Text><Text style={s.seatStack}>{seat ? Number(seat.stack).toLocaleString()+' chips' : '選択可能'}</Text></TouchableOpacity>;})}</View>
+          {tables.find(t => t.id === selectedTable)?.is_open ? <><Text style={s.message}>空席を選択してください。参加予約後は現在のハンド終了まで待機し、次のハンドから参加します。</Text><TouchableOpacity style={s.button} disabled={busy || selectedSeat===null} onPress={() => selectedSeat!==null && requestSeat(selectedTable,selectedSeat)}><Text style={s.buttonText}>{selectedSeat===null?'ポジションを選択':'SEAT '+selectedSeat+' で参加予約'}</Text></TouchableOpacity></> : <Text style={s.message}>このテーブルはオフラインです。管理者がオンラインにすると選択できます。</Text>}
           <TouchableOpacity style={s.secondary} onPress={() => setShowGame(true)}><Text style={s.secondaryText}>ゲーム画面デザインを確認</Text></TouchableOpacity>
           {seats.some(x => x.user_id === session.user.id) && <TouchableOpacity style={s.secondary} disabled={busy} onPress={() => leaveTable(selectedTable)}><Text style={s.secondaryText}>退席する（チップを記録して消去）</Text></TouchableOpacity>}
         </>}
       </View>}
-      {!session && <View style={s.panel}><Text style={s.section}>PRIVATE TABLE</Text><Text style={s.heading}>招待された方のみ参加できます</Text><Text style={s.body}>ログインするとリアルタイムロビーが表示されます。</Text></View>}
+      {!session && <View style={s.panel}><Text style={s.section}>PRIVATE TABLE</Text><Text style={s.heading}>誰でもアカウント登録できます</Text><Text style={s.body}>テーブルは管理者がオンラインにした場合のみ参加できます。</Text></View>}
       <Text style={s.footer}>FREE PLAY CHIPS ONLY</Text>
     </ScrollView>
   </SafeAreaView>;
@@ -287,7 +271,7 @@ const s = StyleSheet.create({
   tableRow:{flexDirection:'row',alignItems:'center',backgroundColor:'#080807',borderColor:'#393326',borderWidth:1,borderRadius:12,padding:14,marginBottom:8},
   tableRowActive:{borderColor:gold},tableName:{color:'#F4E8C5',fontWeight:'700',fontSize:16},tableMeta:{color:'#AAA',fontSize:12,marginTop:4},seatCount:{color:gold,fontWeight:'800',fontSize:16},
   seatGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',marginTop:6},
-  seat:{width:'31.5%',backgroundColor:'#080807',borderColor:'#51452B',borderWidth:1,borderRadius:10,padding:8,marginBottom:8,minHeight:72},
+  seat:{width:'31.5%',backgroundColor:'#080807',borderColor:'#51452B',borderWidth:1,borderRadius:10,padding:8,marginBottom:8,minHeight:72}, seatSelected:{borderColor:gold,borderWidth:2,backgroundColor:'#292313'},seatOccupied:{opacity:0.55},
   seatNo:{color:gold,fontSize:9,letterSpacing:1},seatPlayer:{color:'#F4E8C5',fontSize:12,fontWeight:'700',marginTop:5},seatStack:{color:'#AAA',fontSize:10,marginTop:3},
   footer:{color:'#8C8060',letterSpacing:4,textAlign:'center',fontSize:10,marginTop:8}
 });
