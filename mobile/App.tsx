@@ -107,7 +107,8 @@ export default function App() {
       const { data, error } = await supabase!.from('tables').select('id,name,status,max_players,is_open').order('created_at');
       if (!active) return;
       if (error) { setLiveState('ロビー取得エラー：' + error.message); return; }
-      const list = (data ?? []) as PokerTable[];
+      const allTables = (data ?? []) as PokerTable[];
+      const list = profile?.role === 'admin' ? allTables : allTables.filter(t => t.is_open);
       setTables(list);
       const chosen = selectedTable && list.some(t => t.id === selectedTable) ? selectedTable : list[0]?.id ?? null;
       if (chosen !== selectedTable) setSelectedTable(chosen);
@@ -230,8 +231,8 @@ export default function App() {
         <Text style={s.section}>LIVE PRIVATE LOBBY</Text>
         <Text style={s.heading}>テーブル一覧</Text>
         <Text style={s.live}>{liveState}</Text>
-        {tables.length === 0 ? <Text style={s.message}>テーブルがありません。管理者に確認してください。</Text> : tables.map(table => <View key={table.id}>
-          <TouchableOpacity style={[s.tableRow, selectedTable === table.id && s.tableRowActive]} onPress={() => setSelectedTable(table.id)}>
+        {tables.length === 0 ? <Text style={s.message}>{profile.role === 'admin' ? 'テーブルがありません。' : '現在オンラインのテーブルはありません。管理者が公開するまでお待ちください。'}</Text> : tables.map(table => <View key={table.id}>
+          <TouchableOpacity style={[s.tableRow, selectedTable === table.id && s.tableRowActive]} onPress={() => { setSelectedTable(table.id); setSelectedSeat(null); }}>
             <View style={{flex:1}}><Text style={s.tableName}>{table.name}</Text><Text style={s.tableMeta}>{table.is_open ? 'オープン' : 'クローズ'} · {table.status === 'waiting' ? '待機中' : table.status === 'playing' ? '対戦中' : '一時停止'} · {table.max_players} MAX</Text></View>
             <Text style={s.seatCount}>{selectedTable === table.id ? seats.length : '—'}/{table.max_players}</Text>
           </TouchableOpacity>
