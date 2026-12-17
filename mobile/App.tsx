@@ -17,7 +17,7 @@ const supabase: SupabaseClient | null = url && anon ? createClient(url, anon, {
 }) : null;
 
 type Profile = { display_name: string; role: 'player' | 'admin' };
-type PokerTable = { id: string; name: string; status: 'waiting' | 'playing' | 'paused'; max_players: number; is_open: boolean };
+type PokerTable = { id: string; name: string; status: 'waiting' | 'playing' | 'paused'; max_players: number; is_open: boolean; max_entry_chips: number; max_rebuy_chips: number };
 type Seat = { user_id: string; seat_no: number; stack: number; profiles?: { display_name?: string } | null };
 type SeatReservation = { id: string; table_id: string; user_id: string; requested_seat_no: number; requested_chips: number; status: 'queued' | 'funded'; allocated_chips?: number | null; profiles?: { display_name?: string } | null };
 const gold = '#D8B65C';
@@ -37,6 +37,8 @@ export default function App() {
   const [myReservation, setMyReservation] = useState<SeatReservation | null>(null);
   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
   const [joinChips, setJoinChips] = useState('10000');
+  const [entryCapInput, setEntryCapInput] = useState('20000');
+  const [rebuyCapInput, setRebuyCapInput] = useState('20000');
   const [liveState, setLiveState] = useState('接続待ち');
   const [showGame, setShowGame] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -113,7 +115,7 @@ export default function App() {
       const { data: access, error: accessError } = await supabase!.rpc('has_app_access');
       if (!active) return;
       if (accessError || access !== true) { setLiveState('招待の有効化を確認できません'); return; }
-      const { data, error } = await supabase!.from('tables').select('id,name,status,max_players,is_open').order('created_at');
+      const { data, error } = await supabase!.from('tables').select('id,name,status,max_players,is_open,max_entry_chips,max_rebuy_chips').order('created_at');
       if (!active) return;
       if (error) { setLiveState('ロビー取得エラー：' + error.message); return; }
       const allTables = (data ?? []) as PokerTable[];
@@ -164,10 +166,15 @@ export default function App() {
 
   async function setTableOpen(tableId: string, isOpen: boolean) {
     if (!supabase || profile?.role !== 'admin') return;
+    const entryCap = Number(entryCapInput), rebuyCap = Number(rebuyCapInput);
+    if (isOpen && ![entryCap, rebuyCap].every(n => Number.isInteger(n) && n >= 5000 && n <= 50000 && n % 5000 === 0)) {
+      Alert.alert('上限設定', '参加・リバイ上限は5,000〜50,000の5,000刻みで設定してください。'); return;
+    }
     setBusy(true);
-    const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'set_table_open', tableId, isOpen } });
+    const { data, error } = await supabase.functions.invoke('manage', { body: { action: 'set_table_open', tableId, isOpen, maxEntryChips: entryCap, maxRebuyChips: rebuyCap } });
     setBusy(false);
     if (error || data?.error) Alert.alert('変更できません', error?.message ?? data?.error);
+    else Alert.alert(isOpen ? 'テーブルを公開しました' : 'クローズしました', isOpen ? `参加上限 ${entryCap.toLocaleString()} / リバイ上限 ${rebuyCap.toLocaleString()} チップ` : 'このテーブルは参加できません。');
   }
 
   async function leaveTable(tableId: string) {
@@ -243,15 +250,15 @@ export default function App() {
         <Text style={s.live}>{liveState}</Text>
         {tables.length === 0 ? <Text style={s.message}>{profile.role === 'admin' ? 'テーブルがありません。' : '現在オンラインのテーブルはありません。管理者が公開するまでお待ちください。'}</Text> : tables.map(table => <View key={table.id}>
           <TouchableOpacity style={[s.tableRow, selectedTable === table.id && s.tableRowActive]} onPress={() => { setSelectedTable(table.id); setSelectedSeat(null); }}>
-            <View style={{flex:1}}><Text style={s.tableName}>{table.name}</Text><Text style={s.tableMeta}>{table.is_open ? 'オープン' : 'クローズ'} · {table.status === 'waiting' ? '待機中' : table.status === 'playing' ? '対戦中' : '一時停止'} · {table.max_players} MAX</Text></View>
+            <View style={{flex:1}}><Text style={s.tableName}>{table.name}</Text><Text style={s.tableMeta}>{table.is_open ? 'オープン' : 'クローズ'} · {table.status === 'waiting' ? '待機中' : table.status === 'playing' ? '対戦中' : '一時停止'} · {table.max_players} MAX</Text><Text style={s.tableMeta}>参加上限 {Number(table.max_entry_chips ?? 50000).toLocaleString()} / リバイ上限 {Number(table.max_rebuy_chips ?? 50000).toLocaleString()}</Text></View>
             <Text style={s.seatCount}>{selectedTable === table.id ? seats.length : '—'}/{table.max_players}</Text>
           </TouchableOpacity>
-          {profile.role === 'admin' && <TouchableOpacity style={s.secondary} disabled={busy} onPress={() => setTableOpen(table.id, !table.is_open)}><Text style={s.secondaryText}>{table.is_open ? 'このテーブルをクローズ' : 'このテーブルをオープン'}</Text></TouchableOpacity>}
+          {profile.role === 'admin' && <View style={s.capPanel}><Text style={s.section}>TABLE CHIP LIMITS</Text><Text style={s.tableMeta}>参加チップ上限</Text><View style={s.chipChoices}>{[5000,10000,15000,20000,25000,30000,35000,40000,45000,50000].map(n=><TouchableOpacity key={'e'+n} onPress={()=>setEntryCapInput(String(n))} style={[s.chipChoice,Number(entryCapInput)===n&&s.seatSelected]}><Text style={s.secondaryText}>{n.toLocaleString()}</Text></TouchableOpacity>)}</View><Text style={s.tableMeta}>リバイチップ上限</Text><View style={s.chipChoices}>{[5000,10000,15000,20000,25000,30000,35000,40000,45000,50000].map(n=><TouchableOpacity key={'r'+n} onPress={()=>setRebuyCapInput(String(n))} style={[s.chipChoice,Number(rebuyCapInput)===n&&s.seatSelected]}><Text style={s.secondaryText}>{n.toLocaleString()}</Text></TouchableOpacity>)}</View><TouchableOpacity style={s.button} disabled={busy} onPress={()=>setTableOpen(table.id,!table.is_open)}><Text style={s.buttonText}>{table.is_open?'このテーブルをクローズ':'上限を保存してオンラインにする'}</Text></TouchableOpacity></View>}
         </View>)}
         {selectedTable && <>
           <Text style={s.section}>SEATS · REALTIME</Text>
           <View style={s.seatGrid}>{Array.from({length:tables.find(t=>t.id===selectedTable)?.max_players ?? 9},(_,i)=>{const seat=seats.find(x=>x.seat_no===i+1);return <TouchableOpacity key={i} disabled={!!seat || !tables.find(t=>t.id===selectedTable)?.is_open} onPress={()=>setSelectedSeat(i+1)} style={[s.seat,selectedSeat===i+1&&s.seatSelected,!!seat&&s.seatOccupied]}><Text style={s.seatNo}>SEAT {i+1}</Text><Text style={s.seatPlayer}>{seat?.profiles?.display_name ?? (selectedSeat===i+1?'選択中':'空席')}</Text><Text style={s.seatStack}>{seat ? Number(seat.stack).toLocaleString()+' chips' : '選択可能'}</Text></TouchableOpacity>;})}</View>
-          {tables.find(t => t.id === selectedTable)?.is_open ? <><Text style={s.message}>参加チップ数を選択してください（リバイと同じ5,000〜50,000・5,000刻み）。管理者の承認後、次のハンド開始時に着席します。</Text><View style={s.chipChoices}>{[5000,10000,15000,20000,25000,30000,35000,40000,45000,50000].map(n=><TouchableOpacity key={n} onPress={()=>setJoinChips(String(n))} style={[s.chipChoice,Number(joinChips)===n&&s.seatSelected]}><Text style={s.secondaryText}>{n.toLocaleString()}</Text></TouchableOpacity>)}</View><TouchableOpacity style={s.button} disabled={busy || selectedSeat===null} onPress={() => selectedSeat!==null && requestSeat(selectedTable,selectedSeat)}><Text style={s.buttonText}>{selectedSeat===null?'ポジションを選択':'SEAT '+selectedSeat+' で参加予約'}</Text></TouchableOpacity></> : <Text style={s.message}>このテーブルはオフラインです。管理者がオンラインにすると選択できます。</Text>}
+          {tables.find(t => t.id === selectedTable)?.is_open ? <><Text style={s.message}>参加チップ数を選択してください（このテーブルの上限 {Number(tables.find(t=>t.id===selectedTable)?.max_entry_chips ?? 50000).toLocaleString()}・5,000刻み）。管理者の承認後、次のハンド開始時に着席します。</Text><View style={s.chipChoices}>{[5000,10000,15000,20000,25000,30000,35000,40000,45000,50000].filter(n=>n<=Number(tables.find(t=>t.id===selectedTable)?.max_entry_chips ?? 50000)).map(n=><TouchableOpacity key={n} onPress={()=>setJoinChips(String(n))} style={[s.chipChoice,Number(joinChips)===n&&s.seatSelected]}><Text style={s.secondaryText}>{n.toLocaleString()}</Text></TouchableOpacity>)}</View><TouchableOpacity style={s.button} disabled={busy || selectedSeat===null} onPress={() => selectedSeat!==null && requestSeat(selectedTable,selectedSeat)}><Text style={s.buttonText}>{selectedSeat===null?'ポジションを選択':'SEAT '+selectedSeat+' で参加予約'}</Text></TouchableOpacity></> : <Text style={s.message}>このテーブルはオフラインです。管理者がオンラインにすると選択できます。</Text>}
           {myReservation && myReservation.table_id === selectedTable && <Text style={s.message}>予約状況：SEAT {myReservation.requested_seat_no} · {myReservation.status === 'funded' ? '無料チップ配布済み。次のハンドから参加します。' : '管理者の無料チップ配布待ち'}</Text>}
           {profile.role === 'admin' && reservations.filter(r => r.table_id === selectedTable).length > 0 && <View style={{marginTop:18}}><Text style={s.section}>SEAT RESERVATIONS · ADMIN</Text>{reservations.filter(r => r.table_id === selectedTable).map(r => <View key={r.id} style={s.tableRow}><View style={{flex:1}}><Text style={s.tableName}>{r.profiles?.display_name ?? 'Player'} · SEAT {r.requested_seat_no}</Text><Text style={s.tableMeta}>{r.status === 'funded' ? Number(r.allocated_chips ?? 0).toLocaleString()+' chips 配布済み' : '希望 '+Number(r.requested_chips).toLocaleString()+' chips · 無料配布の承認待ち'}</Text></View>{r.status === 'queued' && <TouchableOpacity style={s.button} disabled={busy} onPress={() => grantFreeChips(r.id)}><Text style={s.buttonText}>{Number(r.requested_chips).toLocaleString()} 無料配布を承認</Text></TouchableOpacity>}</View>)}</View>}
           <TouchableOpacity style={s.secondary} onPress={() => setShowGame(true)}><Text style={s.secondaryText}>ゲーム画面デザインを確認</Text></TouchableOpacity>
@@ -284,7 +291,7 @@ const s = StyleSheet.create({
   tableRow:{flexDirection:'row',alignItems:'center',backgroundColor:'#080807',borderColor:'#393326',borderWidth:1,borderRadius:12,padding:14,marginBottom:8},
   tableRowActive:{borderColor:gold},tableName:{color:'#F4E8C5',fontWeight:'700',fontSize:16},tableMeta:{color:'#AAA',fontSize:12,marginTop:4},seatCount:{color:gold,fontWeight:'800',fontSize:16},
   seatGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',marginTop:6},
-  chipChoices:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:10},chipChoice:{width:'18%',minWidth:58,backgroundColor:'#080807',borderColor:'#51452B',borderWidth:1,borderRadius:8,padding:9,alignItems:'center},
+  chipChoices:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:10},capPanel:{backgroundColor:'#17160F',borderColor:'#51452B',borderWidth:1,borderRadius:12,padding:12,marginBottom:12},chipChoice:{width:'18%',minWidth:58,backgroundColor:'#080807',borderColor:'#51452B',borderWidth:1,borderRadius:8,padding:9,alignItems:'center},
   seat:{width:'31.5%',backgroundColor:'#080807',borderColor:'#51452B',borderWidth:1,borderRadius:10,padding:8,marginBottom:8,minHeight:72}, seatSelected:{borderColor:gold,borderWidth:2,backgroundColor:'#292313'},seatOccupied:{opacity:0.55},
   seatNo:{color:gold,fontSize:9,letterSpacing:1},seatPlayer:{color:'#F4E8C5',fontSize:12,fontWeight:'700',marginTop:5},seatStack:{color:'#AAA',fontSize:10,marginTop:3},
   footer:{color:'#8C8060',letterSpacing:4,textAlign:'center',fontSize:10,marginTop:8}
