@@ -177,19 +177,6 @@ export default function App() {
     setBusy(false);
     setMessage(error ? '登録失敗：' + error.message : data.session ? '招待を確認しました。アカウントを作成しました。' : '招待を確認して登録しました。確認メールを認証後、ログインしてください。');
   }
-  async function createInvitation() {
-    if (!supabase || profile?.role !== 'admin') return;
-    setBusy(true);
-    const { data, error } = await supabase.functions.invoke('manage', {
-      body: { action: 'create_invitation', inviteUses: 1 }
-    });
-    setBusy(false);
-    if (error || !data?.code) {
-      Alert.alert('招待コードを発行できません', error?.message ?? data?.error ?? '管理者設定を確認してください。');
-      return;
-    }
-    Alert.alert('招待コードを発行しました', data.code + '\n\nこのコードは一度だけ表示されます。招待する相手に安全な方法で共有してください。');
-  }
 
   async function signOut() {
     if (!supabase) return;
@@ -205,7 +192,7 @@ export default function App() {
   return <SafeAreaView style={s.safe}>
     <StatusBar barStyle="light-content" />
     <ScrollView contentContainerStyle={s.page}>
-      <Text style={s.kicker}>PRIVATE TEXAS HOLD’EM</Text>
+      <Text style={s.kicker}>OPEN TEXAS HOLD’EM</Text>
       <Text style={s.brand}>ROYAL <Text style={{color:gold}}>POKER</Text></Text>
       <Text style={s.tagline}>勝負を、気品あるテーブルで。</Text>
       <View style={s.panel}>
@@ -214,7 +201,7 @@ export default function App() {
           <Text style={s.heading}>ログイン中</Text>
           <Text style={s.body}>{session.user.email}</Text>
           <Text style={s.role}>権限：{profile?.role ?? '確認中'}</Text>
-          {profile?.role === 'admin' && <><Text style={s.admin}>ADMIN CONTROL</Text><TouchableOpacity style={s.secondary} disabled={busy} onPress={createInvitation}><Text style={s.secondaryText}>招待コードを発行</Text></TouchableOpacity></>}
+          {profile?.role === 'admin' && <Text style={s.admin}>ADMIN CONTROL</Text>}
           <TouchableOpacity style={s.button} onPress={signOut}><Text style={s.buttonText}>ログアウト</Text></TouchableOpacity>
         </> : <>
           <Text style={s.heading}>アカウント / ログイン</Text>
@@ -228,7 +215,7 @@ export default function App() {
         <Text style={s.message}>{message}</Text>
       </View>
       {session && profile && <View style={s.panel}>
-        <Text style={s.section}>LIVE PRIVATE LOBBY</Text>
+        <Text style={s.section}>LIVE TABLE LOBBY</Text>
         <Text style={s.heading}>テーブル一覧</Text>
         <Text style={s.live}>{liveState}</Text>
         {tables.length === 0 ? <Text style={s.message}>{profile.role === 'admin' ? 'テーブルがありません。' : '現在オンラインのテーブルはありません。管理者が公開するまでお待ちください。'}</Text> : tables.map(table => <View key={table.id}>
@@ -246,7 +233,7 @@ export default function App() {
           {seats.some(x => x.user_id === session.user.id) && <TouchableOpacity style={s.secondary} disabled={busy} onPress={() => leaveTable(selectedTable)}><Text style={s.secondaryText}>退席する（チップを記録して消去）</Text></TouchableOpacity>}
         </>}
       </View>}
-      {!session && <View style={s.panel}><Text style={s.section}>PRIVATE TABLE</Text><Text style={s.heading}>誰でもアカウント登録できます</Text><Text style={s.body}>テーブルは管理者がオンラインにした場合のみ参加できます。</Text></View>}
+      {!session && <View style={s.panel}><Text style={s.section}>OPEN TABLE</Text><Text style={s.heading}>誰でもアカウント登録できます</Text><Text style={s.body}>テーブルは管理者がオンラインにした場合のみ参加できます。</Text></View>}
       <Text style={s.footer}>FREE PLAY CHIPS ONLY</Text>
     </ScrollView>
   </SafeAreaView>;
