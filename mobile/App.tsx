@@ -121,6 +121,9 @@ export default function App() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'table_seats' }, () => {
         if (selectedTable) loadSeats(selectedTable); else loadLobby();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'join_requests' }, () => {
+        if (selectedTable) loadSeats(selectedTable); else loadLobby();
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hands' }, () => setLiveState('対戦テーブルに更新があります'))
       .subscribe((status: string) => {
         if (status === 'SUBSCRIBED') setLiveState('リアルタイム接続中');
