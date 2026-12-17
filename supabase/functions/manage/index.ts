@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return reply({ error: "Unauthorized" }, 401);
 
-  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean };
+  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean };
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON" }, 400); }
 
   const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
@@ -81,10 +81,15 @@ Deno.serve(async (req) => {
     if (body.action === "request_rebuy" && (Number(body.amount) < 5000 || Number(body.amount) > 50000 || Number(body.amount) % 5000 !== 0 || !Number.isInteger(Number(body.amount)))) return reply({ error: "Invalid rebuy amount" }, 400);
     const tableCheck = await adminClient.from("tables").select("id,is_open").eq("id", body.tableId).maybeSingle();
     if (!tableCheck.data) return reply({ error: "Table not found" }, 404);
-    if (body.action === "request_join" && tableCheck.data.is_open !== true) return reply({ error: "This table is closed by the administrator." }, 403);
-    const table = body.action === "request_join" ? "join_requests" : "rebuy_requests";
-    const row = body.action === "request_join" ? { user_id: user.id, table_id: body.tableId } : { user_id: user.id, table_id: body.tableId, amount: Number(body.amount) };
-    const { data, error } = await adminClient.from(table).insert(row).select().single();
+    if (body.action === "request_join") {
+      const seatNo = Number(body.seatNo);
+      if (!Number.isInteger(seatNo) || seatNo < 1 || seatNo > 9) return reply({ error: "Choose a valid seat position (1-9)." }, 400);
+      if (tableCheck.data.is_open !== true) return reply({ error: "This table is offline." }, 403);
+      const { data, error } = await userClient.rpc("enqueue_table_seat", { p_table_id: body.tableId, p_user_id: user.id, p_seat_no: seatNo });
+      if (error) return reply({ error: error.message }, 400);
+      return reply({ ok: true, request: data });
+    }
+    const { data, error } = await adminClient.from("rebuy_requests").insert({ user_id: user.id, table_id: body.tableId, amount: Number(body.amount) }).select().single();
     if (error) return reply({ error: error.message }, 500);
     return reply({ ok: true, request: data });
   }
