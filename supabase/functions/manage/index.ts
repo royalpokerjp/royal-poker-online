@@ -108,7 +108,8 @@ Deno.serve(async (req) => {
     return reply({ ok: true, request: data });
   }
 
-  if (body.action === "decide_join" || body.action === "decide_rebuy") {\n    if (body.action === "decide_join") return reply({ error: "Seat reservation is approved through free-chip allocation." }, 400);
+  if (body.action === "decide_join" || body.action === "decide_rebuy") {
+    if (body.action === "decide_join") return reply({ error: "Seat reservation is approved through free-chip allocation." }, 400);
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     if (!body.requestId || typeof body.accepted !== "boolean") return reply({ error: "requestId and accepted boolean required" }, 400);
     const rpc = body.action === "decide_join" ? "admin_decide_join" : "admin_decide_rebuy";
