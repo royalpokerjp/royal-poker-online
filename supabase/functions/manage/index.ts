@@ -95,6 +95,8 @@ Deno.serve(async (req) => {
     if (!tableCheck.data) return reply({ error: "Table not found" }, 404);
     if (body.action === "request_join") {
       const seatNo = Number(body.seatNo);
+      const amount = Number(body.amount);
+      if (!Number.isInteger(amount) || amount < 5000 || amount > 50000 || amount % 5000 !== 0) return reply({ error: "参加チップ数は5,000〜50,000の5,000刻みで選択してください。" }, 400);
       if (!Number.isInteger(seatNo) || seatNo < 1 || seatNo > 9) return reply({ error: "Choose a valid seat position (1-9)." }, 400);
       if (tableCheck.data.is_open !== true) return reply({ error: "This table is offline." }, 403);
       const { data, error } = await userClient.rpc("enqueue_table_seat", { p_table_id: body.tableId, p_user_id: user.id, p_seat_no: seatNo, p_chips: amount });
