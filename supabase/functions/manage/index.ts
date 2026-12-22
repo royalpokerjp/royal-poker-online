@@ -215,13 +215,14 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === "advance_street") {
-    if (!isAdmin) return reply({ error: "Admin only" }, 403);
     if (!body.tableId) return reply({ error: "tableId required" }, 400);
     const { data: hand, error } = await adminClient.from("hands").select("id,status")
       .eq("table_id", body.tableId).in("status", ["preflop","flop","turn","river"])
       .order("started_at", { ascending: false }).limit(1).maybeSingle();
     if (error) return reply({ error: error.message }, 500);
     if (!hand) return reply({ error: "進行中のハンドがありません。" }, 404);
+    const { data: betting } = await adminClient.from("hand_betting_state").select("actor_user_id").eq("hand_id",hand.id).maybeSingle();
+    if (!betting || betting.actor_user_id !== null) return reply({ error: "全員のアクションが終わっていません。" }, 409);
     const steps: Record<string, { status: string; count: number }> = {
       preflop: { status: "flop", count: 3 }, flop: { status: "turn", count: 4 },
       turn: { status: "river", count: 5 }, river: { status: "showdown", count: 5 }
@@ -234,7 +235,9 @@ Deno.serve(async (req) => {
     const { error: updateError } = await adminClient.from("hands")
       .update({ status: step.status, community_cards: visible }).eq("id", hand.id);
     if (updateError) return reply({ error: updateError.message }, 500);
-    return reply({ ok: true, status: step.status, communityCards: visible });
+    const { data: nextState, error: resetError } = await adminClient.rpc("reset_hand_betting_street", { p_hand_id: hand.id, p_next_street: step.status });
+    if (resetError) return reply({ error: resetError.message }, 500);
+    return reply({ ok: true, status: step.status, communityCards: visible, betting: nextState });
   }
 
   if (body.action === "admin_view_hand_cards") {
