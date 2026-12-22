@@ -56,7 +56,17 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     $('turnState').textContent=myTurn?'YOUR TURN':'WAITING';
     setActions(myTurn);
     if(myTurn&&hand.deadline_at)startTimer(hand.deadline_at);else clearInterval(timerId);
-    if(myTurn){extensions=Math.max(0,5-Number(state?.extensions_used||0));updateTimer();const {data:betting}=await client.from('hand_betting_state').select('current_bet').eq('hand_id',hand.id).maybeSingle();const {data:state}=await client.from('hand_player_state').select('street_committed,extensions_used').eq('hand_id',hand.id).eq('user_id',currentUser.id).maybeSingle();$('callAmount').textContent=Math.max(0,Number(betting?.current_bet||0)-Number(state?.street_committed||0)).toLocaleString();}
+    const {data:state}=await client.from('hand_player_state').select('street_committed,extensions_used').eq('hand_id',hand.id).eq('user_id',currentUser.id).maybeSingle();
+    const {data:betting}=await client.from('hand_betting_state').select('current_bet,min_raise').eq('hand_id',hand.id).maybeSingle();
+    const {data:mySeat}=await client.from('table_seats').select('stack').eq('table_id',id).eq('user_id',currentUser.id).maybeSingle();
+    if(mySeat)$('yourStack').textContent=Number(mySeat.stack).toLocaleString();
+    if(myTurn){
+      extensions=Math.max(0,5-Number(state?.extensions_used||0));updateTimer();
+      $('callAmount').textContent=Math.max(0,Number(betting?.current_bet||0)-Number(state?.street_committed||0)).toLocaleString();
+      const range=$('raiseRange'),minimum=Number(betting?.current_bet||0)+Number(betting?.min_raise||200);
+      range.min=String(minimum);range.max=String(Math.max(minimum,Number(mySeat?.stack||0)+Number(state?.street_committed||0)));
+      range.value=String(minimum);$('raiseValue').textContent=minimum.toLocaleString();
+    }
   };
   const loadSeats=async()=>{
     const id=tableSelect.value;seatList.replaceChildren();if(!id)return;await renderLiveHand();
