@@ -139,3 +139,12 @@ body[data-screen="table"] .game-bottom-nav button span{font-size:22px;color:#f2d
 body[data-screen="table"] .game-bottom-nav button:active{background:#c79f451c}
 body[data-screen="login"] .game-bottom-nav,body[data-screen="lobby"] .game-bottom-nav{display:none}
 @media(max-width:600px){body[data-screen="table"] main{padding:0 0 86px}body[data-screen="table"] .poker-table{aspect-ratio:.91/1}body[data-screen="table"] .table-panel{padding:10px 10px 3px}body[data-screen="table"] .seat-name{font-size:9px}body[data-screen="table"] .seat-stack{font-size:9px}body[data-screen="table"] .action-btn{min-height:69px;font-size:11px}body[data-screen="table"] .raise-box{padding:8px 10px}body[data-screen="table"] .game-bottom-nav{height:72px}}
+
+@supports selector(.seat:has(#yourStack)){
+ body[data-screen="table"] .seat:has(#yourStack){left:38%;right:auto;top:auto;bottom:6%;transform:none;flex-direction:column;gap:0;z-index:6}
+ body[data-screen="table"] .seat:has(#yourStack) .avatar{width:70px;height:70px;border-width:3px;box-shadow:0 0 13px #e7c56c}
+ body[data-screen="table"] .seat:has(#yourStack) .seat-name{min-width:125px;text-align:center;margin-top:-2px;font-size:11px}
+ body[data-screen="table"] .seat:has(#yourStack) .seat-stack{position:static;min-width:125px;text-align:center;margin-top:-1px;border-radius:0 0 9px 9px;font-size:16px}
+ body[data-screen="table"] .seat:has(#yourStack) .hole{top:-22px;left:48px}
+ body[data-screen="table"] .seat:has(#yourStack) .hole .card{width:29px;height:45px;font-size:16px}
+}
