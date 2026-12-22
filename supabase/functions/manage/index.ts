@@ -207,6 +207,11 @@ Deno.serve(async (req) => {
 
   if (body.action === "timeout_turn") {
     if (!body.handId) return reply({ error: "handId required" }, 400);
+    if (!isAdmin) {
+      const { data: participant } = await adminClient.from("hand_player_state").select("user_id")
+        .eq("hand_id", body.handId).eq("user_id", user.id).maybeSingle();
+      if (!participant) return reply({ error: "このハンドの参加者のみ時間切れ処理を実行できます。" }, 403);
+    }
     const { data, error } = await adminClient.rpc("timeout_fold_hand_turn", { p_hand_id: body.handId });
     if (error) return reply({ error: error.message }, 409);
     return reply({ ok:true, result:data });
@@ -250,6 +255,11 @@ Deno.serve(async (req) => {
       .select("id,table_id,status,pot").eq("id",body.handId).maybeSingle();
     if (handError || !hand) return reply({ error: handError?.message || "Hand not found" }, 404);
     if (hand.status !== "showdown") return reply({ error: "Hand is not at showdown" }, 409);
+    if (!isAdmin) {
+      const { data: participant } = await adminClient.from("hand_player_state").select("user_id")
+        .eq("hand_id", hand.id).eq("user_id", user.id).maybeSingle();
+      if (!participant) return reply({ error: "このハンドの参加者のみ精算できます。" }, 403);
+    }
     const { data: states, error: stateError } = await adminClient.from("hand_player_state")
       .select("user_id,seat_no,total_committed,folded").eq("hand_id",hand.id).order("seat_no");
     if (stateError || !states?.length) return reply({ error: stateError?.message || "Hand state missing" }, 500);
