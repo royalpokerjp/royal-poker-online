@@ -63,11 +63,11 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
   const loadAdminRequests=async()=>{
     adminStatus.textContent='申請を読み込み中…'; adminList.replaceChildren();
     const [joins,rebuy]=await Promise.all([
-      client.from('join_requests').select('id,table_id,user_id,requested_at,status,profiles(display_name)').in('status',['pending','queued','funded']).order('requested_at'),
+      client.from('join_requests').select('id,table_id,user_id,requested_at,status,requested_chips,profiles(display_name)').in('status',['pending','queued','funded']).order('requested_at'),
       client.from('rebuy_requests').select('id,table_id,user_id,amount,requested_at,status,profiles(display_name)').eq('status','pending').order('requested_at')
     ]);
     if(joins.error||rebuy.error){adminStatus.textContent='取得エラー：'+(joins.error?.message||rebuy.error?.message);return;}
-    const rows=[...(joins.data||[]).map(x=>({...x,kind:'参加申請',action:'decide_join'})),...(rebuy.data||[]).map(x=>({...x,kind:'リバイ申請',action:'decide_rebuy'}))];
+    const rows=[...(joins.data||[]).map(x=>({...x,kind:'参加申請',action:'grant_free_chips'})),...(rebuy.data||[]).map(x=>({...x,kind:'リバイ申請',action:'decide_rebuy'}))];
     if(!rows.length){adminStatus.textContent='未処理の申請はありません。';return;}
     adminStatus.textContent=rows.length+'件の未処理申請';
     rows.forEach(item=>{
@@ -79,7 +79,7 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
         const btn=document.createElement('button');btn.className=accepted?'gold-btn':'outline-btn';btn.textContent=label;
         btn.addEventListener('click',async()=>{
           btn.disabled=true;adminStatus.textContent='処理中…';
-          const {data,error}=await client.functions.invoke('manage',{body:{action:item.action,requestId:item.id,accepted}});
+          const {data,error}=await client.functions.invoke('manage',{body:item.action==='grant_free_chips'?{action:item.action,requestId:item.id,chips:Number(item.requested_chips)}:{action:item.action,requestId:item.id,accepted}});
           if(error||data?.error){adminStatus.textContent='処理できません：'+(data?.error||error?.message||'Edge Function未設定の可能性があります');btn.disabled=false;return;}
           adminStatus.textContent='判定を記録しました。';await loadAdminRequests();
         });
