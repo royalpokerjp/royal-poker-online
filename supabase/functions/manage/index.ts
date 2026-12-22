@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return reply({ error: "Unauthorized" }, 401);
 
-  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean; chips?: number; maxEntryChips?: number; maxRebuyChips?: number; approvedAmount?: number; handId?: string; pokerAction?: string; raiseTo?: number };
+  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean; chips?: number; maxEntryChips?: number; maxRebuyChips?: number; turnSeconds?: number; extensionSeconds?: number; approvedAmount?: number; handId?: string; pokerAction?: string; raiseTo?: number };
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON" }, 400); }
 
   const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
@@ -53,8 +53,11 @@ Deno.serve(async (req) => {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     if (!body.tableId || typeof body.isOpen !== "boolean") return reply({ error: "tableId and isOpen required" }, 400);
     const maxEntry = Number(body.maxEntryChips ?? 50000), maxRebuy = Number(body.maxRebuyChips ?? 50000);
-    if (body.isOpen && (![maxEntry, maxRebuy].every(n => Number.isInteger(n) && n >= 5000 && n <= 50000 && n % 5000 === 0))) return reply({ error: "参加・リバイ上限は5,000〜50,000の5,000刻みで設定してください。" }, 400);
-    const { data, error } = await adminClient.from("tables").update({ is_open: body.isOpen, max_entry_chips: maxEntry, max_rebuy_chips: maxRebuy }).eq("id", body.tableId).select("id,name,is_open,max_entry_chips,max_rebuy_chips").single();
+    const turnSeconds = Number(body.turnSeconds ?? 20), extensionSeconds = Number(body.extensionSeconds ?? 20);
+    if (![maxEntry, maxRebuy].every(n => Number.isInteger(n) && n >= 5000 && n <= 50000 && n % 5000 === 0)) return reply({ error: "参加・リバイ上限は5,000〜50,000の5,000刻みで設定してください。" }, 400);
+    if (![0,20,30,45,60].includes(turnSeconds)) return reply({ error: "持ち時間は20・30・45・60秒または無制限から選択してください。" }, 400);
+    if (![-1,0,5,10,20,30].includes(extensionSeconds)) return reply({ error: "延長時間は0・5・10・20・30秒または無制限から選択してください。" }, 400);
+    const { data, error } = await adminClient.from("tables").update({ is_open: body.isOpen, max_entry_chips: maxEntry, max_rebuy_chips: maxRebuy, turn_seconds: turnSeconds, extension_seconds: extensionSeconds }).eq("id", body.tableId).select("id,name,is_open,max_entry_chips,max_rebuy_chips,turn_seconds,extension_seconds").single();
     if (error) return reply({ error: error.message }, 500);
     await adminClient.from("admin_audit_logs").insert({ admin_id: user.id, table_id: body.tableId, event_type: body.isOpen ? "table_opened" : "table_closed", details: { is_open: body.isOpen } });
     return reply({ ok: true, table: data });
@@ -190,6 +193,8 @@ Deno.serve(async (req) => {
       await adminClient.from("hands").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", reserved.hand_id);
       return reply({ error: bettingError.message }, 500);
     }
+    const { error: deadlineError } = await adminClient.rpc("apply_table_turn_deadline", { p_hand_id: reserved.hand_id });
+    if (deadlineError) return reply({ error: deadlineError.message }, 500);
     return reply({
       ok: true,
       hand: { id: reserved.hand_id, hand_no: reserved.hand_no, status: "preflop" },
@@ -214,6 +219,8 @@ Deno.serve(async (req) => {
     }
     const { data, error } = await adminClient.rpc("timeout_fold_hand_turn", { p_hand_id: body.handId });
     if (error) return reply({ error: error.message }, 409);
+    const { error: deadlineError } = await adminClient.rpc("apply_table_turn_deadline", { p_hand_id: body.handId });
+    if (deadlineError) return reply({ error: deadlineError.message }, 500);
     return reply({ ok:true, result:data });
   }
 
@@ -227,6 +234,8 @@ Deno.serve(async (req) => {
       p_hand_id: body.handId, p_user_id: user.id, p_action: body.pokerAction, p_amount: amount
     });
     if (error) return reply({ error: error.message }, 400);
+    const { error: deadlineError } = await adminClient.rpc("apply_table_turn_deadline", { p_hand_id: body.handId });
+    if (deadlineError) return reply({ error: deadlineError.message }, 500);
     return reply({ ok: true, result: data });
   }
 
@@ -246,6 +255,8 @@ Deno.serve(async (req) => {
       p_hand_id: hand.id, p_expected_status: hand.status
     });
     if (advanceError) return reply({ error: advanceError.message }, 409);
+    const { error: deadlineError } = await adminClient.rpc("apply_table_turn_deadline", { p_hand_id: hand.id });
+    if (deadlineError) return reply({ error: deadlineError.message }, 500);
     return reply({ ok: true, ...data });
   }
 
