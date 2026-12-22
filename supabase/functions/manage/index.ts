@@ -123,8 +123,13 @@ Deno.serve(async (req) => {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     if (!body.requestId || typeof body.accepted !== "boolean") return reply({ error: "requestId and accepted boolean required" }, 400);
     const rpc = body.action === "decide_join" ? "admin_decide_join" : "admin_decide_rebuy";
-    const args = body.action === "decide_join"
-      ? { p_request_id: body.requestId, p_accepted: body.accepted, p_admin_id: user.id }
+    const approvedAmount = body.approvedAmount == null ? null : Number(body.approvedAmount);
+    if (body.action === "decide_rebuy" && body.accepted &&
+        (!Number.isSafeInteger(approvedAmount) || approvedAmount < 5000 || approvedAmount > 50000 || approvedAmount % 5000 !== 0)) {
+      return reply({ error: "リバイ承認額は5,000〜50,000の5,000刻みで指定してください。" }, 400);
+    }
+    const args = body.action === "decide_rebuy"
+      ? { p_request_id: body.requestId, p_accepted: body.accepted, p_admin_id: user.id, p_approved_amount: body.accepted ? approvedAmount : null }
       : { p_request_id: body.requestId, p_accepted: body.accepted, p_admin_id: user.id };
     const { data, error } = await adminClient.rpc(rpc, args);
     if (error) return reply({ error: error.message }, 400);
