@@ -23,6 +23,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
   let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, hasTermsConsent=false;
   const TERMS_VERSION='2026-12-23-v1';
+  const setScreen=(screen)=>{document.body.dataset.screen=screen;};
+  setScreen('login');
   const termsPanel=$('termsConsentPanel'), termsCheckbox=$('termsConsentCheckbox');
   const showTermsPanel=()=>{termsPanel.hidden=false;termsPanel.scrollIntoView({behavior:'smooth',block:'center'});};
   const recordTermsConsent=async()=>{const button=$('acceptTermsBtn');if(!termsCheckbox.checked){setStatus('規約全文を確認し、同意欄にチェックしてください。');return false;}button.disabled=true;button.textContent='同意を保存しています…';setStatus('利用規約への同意をSupabaseに保存しています…');try{const {data,error}=await client.functions.invoke('manage',{body:{action:'record_consent',termsVersion:TERMS_VERSION,accepted:true}});if(error||data?.error){setStatus('同意を保存できません：'+(data?.error||error?.message||'サーバーエラー'));return false;}hasTermsConsent=true;termsPanel.hidden=true;setStatus('規約への同意を保存しました。ROYAL POKERをご利用いただけます。');await refresh(await client.auth.getSession().then(x=>x.data.session));return true;}catch(error){setStatus('同意の保存に失敗しました：'+(error?.message||String(error)));return false;}finally{button.disabled=false;button.textContent='規約に同意して利用開始';}};
@@ -110,6 +112,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     (data||[]).forEach(s=>{const p=document.createElement('p');p.className='micro';p.textContent='Seat '+s.seat_no+'：'+(s.profiles?.display_name||'Player')+' / '+Number(s.stack).toLocaleString()+' chips';seatList.appendChild(p);});
     if(!data?.length){const p=document.createElement('p');p.className='micro';p.textContent='まだ着席プレイヤーはいません。';seatList.appendChild(p);}
     lobbyStatus.textContent='リアルタイム同期中';
+    if(currentUser){const seated=(data||[]).some(s=>s.user_id===currentUser.id);setScreen(seated?'table':'lobby');}
     await renderLiveHand();
   };
   const subscribeTable=()=>{
@@ -121,6 +124,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       .subscribe();
   };
   $('onlineRefreshBtn').addEventListener('click',loadLobby);
+  $('tableMenuBtn').addEventListener('click',()=>{const panel=$('tableMenuPanel'),open=panel.hidden;panel.hidden=!open;$('tableMenuBtn').setAttribute('aria-expanded',String(open));});
   tableSelect.addEventListener('change',()=>{updateTableTimerLabels(tablesCache.find(t=>t.id===tableSelect.value));loadSeats();subscribeTable();});
   adminTableSelect.addEventListener('change',syncAdminTableForm);
   const saveTableOnlineState=async(isOpen)=>{const table=tablesCache.find(t=>t.id===adminTableSelect.value);if(!table){$('adminTableSettingsStatus').textContent='対象テーブルを選択してください。';return;}const turnSeconds=Number($('adminTurnSecondsSelect').value),extensionSeconds=Number($('adminExtensionSecondsSelect').value);const btn=isOpen?$('adminOpenTableBtn'):$('adminCloseTableBtn');btn.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'set_table_open',tableId:table.id,isOpen,turnSeconds,extensionSeconds,maxEntryChips:Number(table.max_entry_chips??50000),maxRebuyChips:Number(table.max_rebuy_chips??50000)}});btn.disabled=false;if(error||data?.error){$('adminTableSettingsStatus').textContent='保存できません：'+(data?.error||error?.message);return;}await loadLobby();$('adminTableSettingsStatus').textContent=table.name+'を'+(isOpen?'オンライン':'オフライン')+'にしました。持ち時間 '+(turnSeconds===0?'無制限':turnSeconds+'秒')+' / 延長 '+(extensionSeconds===-1?'無制限':extensionSeconds+'秒');};
@@ -138,6 +142,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     btn.disabled=false;
     if(error||data?.error){lobbyStatus.textContent='退席できません：'+(data?.error||error?.message);return;}
     lobbyStatus.textContent='退席しました。退席時チップ数を記録しました。';
+    setScreen('lobby');$('tableMenuPanel').hidden=true;$('tableMenuBtn').setAttribute('aria-expanded','false');
     await loadSeats();
   });
   $('rebuyBtn').addEventListener('click',async()=>{
@@ -281,7 +286,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const refresh=async(session)=>{
     currentUser=session?.user||null;
     if(session?.user){await loadLobby();subscribeTable();}
-    if(!session?.user){hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();return;}
+    if(!session?.user){setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();return;}
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
     if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
@@ -292,8 +297,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       const saved=await client.functions.invoke('manage',{body:{action:'record_consent',termsVersion:TERMS_VERSION,accepted:true}});
       hasTermsConsent=!saved.error&&!saved.data?.error;
     }
-    if(hasTermsConsent){termsPanel.hidden=true;setStatus('Supabaseにログインしています。');}
-    else {showTermsPanel();setStatus('本サービスの利用開始前に、初回利用規約への同意が必要です。');}
+    if(hasTermsConsent){termsPanel.hidden=true;setStatus('Supabaseにログインしています。');setScreen('lobby');}
+    else {showTermsPanel();setStatus('本サービスの利用開始前に、初回利用規約への同意が必要です。');setScreen('login');}
     adminCard.hidden=data?.role!=='admin';
     adminSettingsCard.hidden=data?.role!=='admin';
     adminTableCard.hidden=data?.role!=='admin';
