@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return reply({ error: "Unauthorized" }, 401);
 
-  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean; chips?: number; maxEntryChips?: number; maxRebuyChips?: number };
+  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean; chips?: number; maxEntryChips?: number; maxRebuyChips?: number; handId?: string; pokerAction?: string; raiseTo?: number };
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON" }, 400); }
 
   const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
@@ -188,12 +188,30 @@ Deno.serve(async (req) => {
     const { error: updateError } = await adminClient.from("hands").update({ status: "preflop" })
       .eq("id", reserved.hand_id).eq("status", "dealing");
     if (updateError) return reply({ error: updateError.message }, 500);
+    const { data: betting, error: bettingError } = await adminClient.rpc("initialize_hand_betting", { p_hand_id: reserved.hand_id });
+    if (bettingError) {
+      await adminClient.from("hands").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", reserved.hand_id);
+      return reply({ error: bettingError.message }, 500);
+    }
     return reply({
       ok: true,
       hand: { id: reserved.hand_id, hand_no: reserved.hand_no, status: "preflop" },
       players: privateCards.length,
       message: "参加準備が揃ったため、ハンドを開始しました。"
     });
+  }
+
+  if (body.action === "submit_action") {
+    if (!body.handId || !["fold","check","call","bet","raise","all_in"].includes(body.pokerAction ?? "")) {
+      return reply({ error: "handId and a valid pokerAction are required" }, 400);
+    }
+    const amount = body.raiseTo == null ? 0 : Number(body.raiseTo);
+    if (!Number.isSafeInteger(amount) || amount < 0) return reply({ error: "Invalid raise amount" }, 400);
+    const { data, error } = await userClient.rpc("submit_hand_action", {
+      p_hand_id: body.handId, p_user_id: user.id, p_action: body.pokerAction, p_amount: amount
+    });
+    if (error) return reply({ error: error.message }, 400);
+    return reply({ ok: true, result: data });
   }
 
   if (body.action === "advance_street") {
