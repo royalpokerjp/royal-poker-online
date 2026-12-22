@@ -277,7 +277,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     $('adminQuickCards').replaceChildren();
     if(!data.hand){$('adminQuickStatus').textContent=data.message||'進行中のハンドはありません。GM ONのまま待機中です。';return;}
     const line=(label,cards)=>{const p=document.createElement('p');p.className='micro';p.textContent=label+'：'+(Array.isArray(cards)&&cards.length?cards.join('　'):'なし');$('adminQuickCards').appendChild(p);};
-    $('adminQuickStatus').textContent='GM ON — HAND #'+data.hand.handNo+' / '+data.hand.status+'（自動更新中）';
+    $('adminQuickStatus').textContent='GM ON — 自動更新中（2秒間隔）';
+    line('ハンド情報','HAND #'+data.hand.handNo+' / '+data.hand.status+' / POT '+Number(data.hand.pot||0).toLocaleString());
     line('公開済みコミュニティ',data.communityCards);
     line('コミュニティカード先読み',data.futureCommunityCards);
     (data.players||[]).forEach((p,i)=>line(p.displayName||('Player '+(i+1)),p.cards));
