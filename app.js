@@ -91,7 +91,16 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(data.result?.street_complete){
       const progressed=await client.functions.invoke('manage',{body:{action:'advance_street',tableId:tableSelect.value}});
       if(progressed.error||progressed.data?.error){toast('ラウンド進行待機：'+(progressed.data?.error||progressed.error?.message));}
-      else toast('次のラウンドへ進みました');
+      else if(progressed.data?.status==='showdown'){
+        const settled=await client.functions.invoke('manage',{body:{action:'settle_hand',handId:currentHand.id}});
+        if(settled.error||settled.data?.error)toast('精算待機：'+(settled.data?.error||settled.error?.message));
+        else toast('ショーダウン精算完了');
+      } else toast('次のラウンドへ進みました');
+    }
+    if(data.result?.hand_complete&&data.result?.winner_by_fold){
+      const settled=await client.functions.invoke('manage',{body:{action:'settle_hand',handId:currentHand.id}});
+      if(settled.error||settled.data?.error)toast('精算待機：'+(settled.data?.error||settled.error?.message));
+      else toast('フォールドにより勝者が決まりました');
     }
     await renderLiveHand();await loadSeats();
   };
