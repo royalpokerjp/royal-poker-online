@@ -429,3 +429,13 @@ body[data-screen="table"] .game-bottom-nav { bottom:0; padding-bottom:env(safe-a
   body[data-screen="table"] main { height:calc(100dvh - 56px - 64px - env(safe-area-inset-bottom)); }
   body[data-screen="table"] .game-layout { grid-template-rows:minmax(0,1fr) auto; }
 }
+
+
+/* Admin settings are opened as an in-game overlay, not a fourth screen */
+body[data-screen="table"] .admin-card.screen-panel-open {
+ display:block !important; position:fixed; z-index:70; left:12px; right:12px; top:76px;
+ width:auto; max-width:720px; max-height:calc(100dvh - 96px); overflow:auto;
+ margin:0 auto; padding:18px; background:#11100d; border:1px solid #c29a4d; border-radius:14px;
+ box-shadow:0 18px 60px #000e;
+}
+.admin-panel-close { float:right; min-height:34px; padding:6px 12px; }
