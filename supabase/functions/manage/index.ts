@@ -342,11 +342,15 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === "record_consent") {
-    if (!body.termsVersion || body.accepted !== true) return reply({ error: "Explicit acceptance and termsVersion required" }, 400);
+    if (body.termsVersion !== "2026-12-23-v1" || body.accepted !== true) return reply({ error: "Explicit acceptance for the current terms version is required" }, 400);
     const { data, error } = await adminClient.from("terms_consents").upsert({ user_id: user.id, terms_version: body.termsVersion, accepted: true }, { onConflict: "user_id,terms_version" }).select().single();
     if (error) return reply({ error: error.message }, 500);
     return reply({ ok: true, consent: data });
   }
 
+  const { data: currentConsent, error: consentError } = await adminClient.from("terms_consents")
+    .select("id").eq("user_id", user.id).eq("terms_version", "2026-12-23-v1").eq("accepted", true).maybeSingle();
+  if (consentError) return reply({ error: "Terms consent could not be verified" }, 500);
+  if (!currentConsent) return reply({ error: "本サービスの利用前に最新の利用規約への同意が必要です。" }, 403);
   return reply({ error: "Unsupported action" }, 400);
 });
