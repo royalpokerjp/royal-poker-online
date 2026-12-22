@@ -190,12 +190,6 @@ Deno.serve(async (req) => {
       await adminClient.from("hands").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", reserved.hand_id);
       return reply({ error: bettingError.message }, 500);
     }
-    const { error: updateError } = await adminClient.from("hands").update({ status: "preflop" })
-      .eq("id", reserved.hand_id).eq("status", "dealing");
-    if (updateError) {
-      await adminClient.from("hands").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", reserved.hand_id);
-      return reply({ error: updateError.message }, 500);
-    }
     return reply({
       ok: true,
       hand: { id: reserved.hand_id, hand_no: reserved.hand_no, status: "preflop" },
