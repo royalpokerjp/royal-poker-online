@@ -15,14 +15,14 @@ document.querySelectorAll('[data-raise-mult]').forEach(b=>b.addEventListener('cl
 if($('allinBtn'))$('allinBtn').addEventListener('click',()=>submitServerAction('all_in'));
 document.querySelectorAll('[data-game-tab]').forEach(b=>b.addEventListener('click',()=>{
  const tab=b.dataset.gameTab;
- if(tab==='menu'){const p=$('tableMenuPanel');p.hidden=!p.hidden;$('tableMenuBtn').setAttribute('aria-expanded',String(!p.hidden));}
+ if(tab==='menu'){const p=$('tableMenuPanel');p.hidden=!p.hidden;$('topMenu').setAttribute('aria-expanded',String(!p.hidden));}
  else if(tab==='rebuy'){$('rebuyBtn')?.click();}
  else if(tab==='players'){toast('参加状況はテーブル上の着席表示に反映されています');}
  else if(tab==='info'){toast('ブラインド・参加人数・ハンド情報を表示しています');}
  else if(tab==='history'){toast('スタック履歴は準備中です');}
 }));
 if($('tableBackBtn'))$('tableBackBtn').addEventListener('click',()=>toast('退席はメニューから行ってください'));
-if($('profileMenuBtn'))$('profileMenuBtn').addEventListener('click',()=>{$('tableMenuPanel').hidden=false;$('tableMenuBtn').setAttribute('aria-expanded','true');});
+if($('profileMenuBtn'))$('profileMenuBtn').addEventListener('click',()=>{$('tableMenuPanel').hidden=false;$('topMenu').setAttribute('aria-expanded','true');});
 
 if($('extendBtn'))$('extendBtn').addEventListener('click',async()=>{if(!window.royalPokerExtendTurn){toast('ログインしてテーブルに参加してください');return}await window.royalPokerExtendTurn()});
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
@@ -140,6 +140,11 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   };
   $('onlineRefreshBtn').addEventListener('click',loadLobby);
   $('tableMenuBtn').addEventListener('click',()=>{const panel=$('tableMenuPanel'),open=panel.hidden;panel.hidden=!open;$('tableMenuBtn').setAttribute('aria-expanded',String(open));});
+  $('topMenu').addEventListener('click',()=>{const panel=$('tableMenuPanel');panel.hidden=!panel.hidden;$('topMenu').setAttribute('aria-expanded',String(!panel.hidden));});
+  $('adminApplicationsBtn').addEventListener('click',async()=>{$('adminToolsBody').hidden=false;$('adminQuickCards').hidden=true;$('adminQuickStatus').textContent='申請一覧を開いています。';await loadAdminRequests();});
+  $('adminSettingsBtn').addEventListener('click',()=>{$('tableMenuPanel').hidden=true;$('adminSettingsCard').hidden=false;$('adminSettingsCard').scrollIntoView({behavior:'smooth',block:'start'});});
+  $('adminGMBtn').addEventListener('click',async()=>{$('adminToolsBody').hidden=false;$('adminQuickCards').hidden=false;await $('adminPeekToggleBtn').click();});
+
   tableSelect.addEventListener('change',()=>{updateTableTimerLabels(tablesCache.find(t=>t.id===tableSelect.value));loadSeats();subscribeTable();});
   adminTableSelect.addEventListener('change',syncAdminTableForm);
   const saveTableOnlineState=async(isOpen)=>{const table=tablesCache.find(t=>t.id===adminTableSelect.value);if(!table){$('adminTableSettingsStatus').textContent='対象テーブルを選択してください。';return;}const turnSeconds=Number($('adminTurnSecondsSelect').value),extensionSeconds=Number($('adminExtensionSecondsSelect').value);const btn=isOpen?$('adminOpenTableBtn'):$('adminCloseTableBtn');btn.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'set_table_open',tableId:table.id,isOpen,turnSeconds,extensionSeconds,maxEntryChips:Number(table.max_entry_chips??50000),maxRebuyChips:Number(table.max_rebuy_chips??50000)}});btn.disabled=false;if(error||data?.error){$('adminTableSettingsStatus').textContent='保存できません：'+(data?.error||error?.message);return;}await loadLobby();$('adminTableSettingsStatus').textContent=table.name+'を'+(isOpen?'オンライン':'オフライン')+'にしました。持ち時間 '+(turnSeconds===0?'無制限':turnSeconds+'秒')+' / 延長 '+(extensionSeconds===-1?'無制限':extensionSeconds+'秒');};
@@ -248,7 +253,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   };
   $('refreshRequestsBtn').addEventListener('click',loadAdminRequests);
   $('adminQuickRefreshBtn').addEventListener('click',loadAdminRequests);
-  $('adminToolsToggleBtn').addEventListener('click',()=>{const body=$('adminToolsBody');body.hidden=!body.hidden;$('adminToolsToggleBtn').textContent=body.hidden?'申請':'申請を閉じる';});
+  $('adminToolsToggleBtn').addEventListener('click',()=>{const body=$('adminToolsBody');body.hidden=!body.hidden;});
   let adminPeekVisible=false;
   $('adminPeekToggleBtn').addEventListener('click',async()=>{
     if(adminPeekVisible){adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();$('adminPeekToggleBtn').textContent='GM';return;}
