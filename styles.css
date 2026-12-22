@@ -374,3 +374,58 @@ body[data-screen="lobby"] .topbar #topMenu { visibility:hidden; pointer-events:n
     font-size:11px;
   }
 }
+
+
+/* Final screen-state isolation */
+html, body { min-height:100%; }
+body[data-screen="login"] { overflow-y:auto; }
+body[data-screen="login"] #authCard { display:block !important; }
+body[data-screen="login"] #onlineLobby,
+body[data-screen="login"] .game-layout,
+body[data-screen="login"] #gameBottomNav,
+body[data-screen="login"] .admin-card,
+body[data-screen="login"] .hero { display:none !important; }
+
+body[data-screen="lobby"] { overflow-y:auto; }
+body[data-screen="lobby"] #onlineLobby { display:block !important; }
+body[data-screen="lobby"] #authCard,
+body[data-screen="lobby"] .game-layout,
+body[data-screen="lobby"] #gameBottomNav,
+body[data-screen="lobby"] .admin-card,
+body[data-screen="lobby"] .hero { display:none !important; }
+
+body[data-screen="table"] {
+  height:100vh;
+  height:100dvh;
+  overflow:hidden;
+  overscroll-behavior:none;
+}
+body[data-screen="table"] #authCard,
+body[data-screen="table"] #onlineLobby,
+body[data-screen="table"] .hero,
+body[data-screen="table"] .admin-card { display:none !important; }
+body[data-screen="table"] main {
+  height:calc(100dvh - 64px - 70px - env(safe-area-inset-bottom));
+  min-height:0;
+  overflow:hidden;
+  padding:0 8px;
+}
+body[data-screen="table"] .game-layout {
+  display:grid !important;
+  height:100%;
+  min-height:0;
+  grid-template-rows:minmax(0,1fr) auto;
+  gap:3px;
+  overflow:hidden;
+}
+body[data-screen="table"] .table-panel { min-height:0; }
+body[data-screen="table"] #gameBottomNav { display:grid !important; }
+body:not([data-screen="table"]) #gameBottomNav { display:none !important; }
+body:not([data-screen="table"]) #tableMenuPanel { display:none !important; }
+body[data-screen="login"] #topMenu,
+body[data-screen="lobby"] #topMenu { visibility:hidden; pointer-events:none; }
+body[data-screen="table"] .game-bottom-nav { bottom:0; padding-bottom:env(safe-area-inset-bottom); }
+@media(max-width:600px) {
+  body[data-screen="table"] main { height:calc(100dvh - 56px - 64px - env(safe-area-inset-bottom)); }
+  body[data-screen="table"] .game-layout { grid-template-rows:minmax(0,1fr) auto; }
+}
