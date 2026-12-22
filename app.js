@@ -299,6 +299,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     }
     if(hasTermsConsent){termsPanel.hidden=true;setStatus('Supabaseにログインしています。');setScreen('lobby');}
     else {showTermsPanel();setStatus('本サービスの利用開始前に、初回利用規約への同意が必要です。');setScreen('login');}
+    if(hasTermsConsent)await loadSeats();
     adminCard.hidden=data?.role!=='admin';
     adminSettingsCard.hidden=data?.role!=='admin';
     adminTableCard.hidden=data?.role!=='admin';
