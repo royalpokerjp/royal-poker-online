@@ -451,3 +451,10 @@ body[data-screen="table"] #gameBottomNav{display:grid!important}
 body[data-screen="table"] .hero,body[data-screen="table"] #authCard,body[data-screen="table"] #onlineLobby,body[data-screen="table"] .admin-card:not(.screen-panel-open),body[data-screen="table"] .bottom-grid{display:none!important}
 body:not([data-screen="table"]) #gameBottomNav{display:none!important}
 body:not([data-screen="table"]) #tableMenuPanel{display:none!important}
+
+/* The active screen is controlled explicitly by setScreen(). Never let other CSS override hidden. */
+[hidden]{display:none!important}
+body[data-screen="login"],body[data-screen="lobby"]{min-height:100dvh;overflow-y:auto}
+body[data-screen="login"] main,body[data-screen="lobby"] main{min-height:calc(100dvh - 70px)}
+body[data-screen="login"] #authCard{margin:24px auto 40px;max-width:760px}
+body[data-screen="lobby"] #onlineLobby{margin:24px auto 40px;max-width:760px}
