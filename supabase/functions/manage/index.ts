@@ -25,6 +25,13 @@ Deno.serve(async (req) => {
 
   const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
   const isAdmin = profile?.role === "admin";
+  if (body.action !== "record_consent") {
+    const { data: currentConsent, error: consentError } = await adminClient.from("terms_consents")
+      .select("id").eq("user_id", user.id).eq("terms_version", "2026-12-23-v1").eq("accepted", true).maybeSingle();
+    if (consentError) return reply({ error: "Terms consent could not be verified" }, 500);
+    if (!currentConsent) return reply({ error: "本サービスの利用前に最新の利用規約への同意が必要です。" }, 403);
+  }
+
 
   if (body.action === "create_invitation") {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
@@ -348,9 +355,5 @@ Deno.serve(async (req) => {
     return reply({ ok: true, consent: data });
   }
 
-  const { data: currentConsent, error: consentError } = await adminClient.from("terms_consents")
-    .select("id").eq("user_id", user.id).eq("terms_version", "2026-12-23-v1").eq("accepted", true).maybeSingle();
-  if (consentError) return reply({ error: "Terms consent could not be verified" }, 500);
-  if (!currentConsent) return reply({ error: "本サービスの利用前に最新の利用規約への同意が必要です。" }, 403);
   return reply({ error: "Unsupported action" }, 400);
 });
