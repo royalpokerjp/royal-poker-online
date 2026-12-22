@@ -49,6 +49,7 @@ declare
   first_actor uuid;
   p record;
   posted bigint;
+  seat_stack bigint;
 begin
   select * into h from public.hands where id=p_hand_id for update;
   if not found or h.status <> 'dealing' then raise exception 'Hand is not awaiting initialization'; end if;
