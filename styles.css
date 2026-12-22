@@ -355,3 +355,22 @@ body[data-screen="login"] .topbar,
 body[data-screen="lobby"] .topbar { position:relative; }
 body[data-screen="login"] .topbar #topMenu,
 body[data-screen="lobby"] .topbar #topMenu { visibility:hidden; pointer-events:none; }
+
+
+/* Ready action belongs to the live table, not the lobby */
+.table-ready-btn {
+  width:100%;
+  min-height:38px;
+  margin:0 0 6px;
+  letter-spacing:.04em;
+  touch-action:manipulation;
+}
+.table-ready-btn[hidden] { display:none !important; }
+@media (max-width:600px) {
+  body[data-screen="table"] .table-ready-btn {
+    min-height:32px;
+    margin:0 0 3px;
+    padding:5px 10px;
+    font-size:11px;
+  }
+}
