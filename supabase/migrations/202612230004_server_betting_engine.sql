@@ -74,15 +74,19 @@ begin
   if n=2 then sb_user := (select user_id from public.hand_player_state where hand_id=p_hand_id and seat_no=dealer); bb_user := (select user_id from public.hand_player_state where hand_id=p_hand_id and user_id<>sb_user); end if;
   for p in select user_id from public.hand_player_state where hand_id=p_hand_id and user_id in (sb_user,bb_user) loop
     posted := case when p.user_id=sb_user then sb else bb end;
-    update public.table_seats set stack=greatest(0,stack-posted)
-      where table_id=h.table_id and user_id=p.user_id;
-    update public.hand_player_state set street_committed=least(posted,(select stack+least(posted,stack) from public.table_seats where table_id=h.table_id and user_id=p.user_id)),
-      total_committed=least(posted,(select stack+least(posted,stack) from public.table_seats where table_id=h.table_id and user_id=p.user_id)),
-      all_in=(select stack=0 from public.table_seats where table_id=h.table_id and user_id=p.user_id)
+    select stack into seat_stack from public.table_seats where table_id=h.table_id and user_id=p.user_id for update;
+    posted := least(posted,seat_stack);
+    update public.table_seats set stack=stack-posted where table_id=h.table_id and user_id=p.user_id;
+    update public.hand_player_state set street_committed=posted,total_committed=posted,all_in=(seat_stack-posted=0)
       where hand_id=p_hand_id and user_id=p.user_id;
   end loop;
-  select user_id into first_actor from public.hand_player_state where hand_id=p_hand_id and user_id not in (sb_user,bb_user) and not all_in order by ((seat_no-dealer+9)%9) limit 1;
-  if first_actor is null then first_actor:=bb_user; end if;
+  if n=2 then
+    first_actor:=sb_user;
+  else
+    select user_id into first_actor from public.hand_player_state where hand_id=p_hand_id
+      and user_id not in (sb_user,bb_user) and not all_in order by ((seat_no-dealer+9)%9) limit 1;
+    if first_actor is null then first_actor:=bb_user; end if;
+  end if;
   insert into public.hand_betting_state(hand_id,dealer_seat,small_blind,big_blind,current_bet,min_raise,actor_user_id)
     values(p_hand_id,dealer,sb,bb,bb,bb,first_actor);
   update public.hands set actor_user_id=first_actor,pot=sb+bb,deadline_at=now()+interval '20 seconds' where id=p_hand_id;
