@@ -165,3 +165,10 @@ body[data-screen="table"] #adminToolsBody[hidden]{display:none}
 body[data-screen="table"] #adminQuickRequestsList{max-height:42svh;overflow:auto}
 body[data-screen="table"] #topMenu{position:absolute;left:12px;top:18px;width:40px;height:38px;padding:0;font-size:22px;color:#f3d78d;border-color:#806334}
 body[data-screen="table"] #tableBackBtn{display:none}
+
+body[data-screen="table"] .gm-toggle{display:flex;align-items:center;justify-content:flex-start;gap:12px;min-height:48px;width:100%;padding:10px 14px}
+body[data-screen="table"] .gm-switch{position:relative;width:42px;height:24px;border-radius:20px;background:#514b40;border:1px solid #8b7448;flex:none;transition:background .2s}
+body[data-screen="table"] .gm-switch:after{content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;border-radius:50%;background:#e8dfc9;transition:transform .2s}
+body[data-screen="table"] .gm-toggle.is-on{border-color:#d9b45e;color:#f5d987;background:linear-gradient(100deg,#33270f,#17120a)}
+body[data-screen="table"] .gm-toggle.is-on .gm-switch{background:#b58b36}
+body[data-screen="table"] .gm-toggle.is-on .gm-switch:after{transform:translateX(18px);background:#fff4d2}
