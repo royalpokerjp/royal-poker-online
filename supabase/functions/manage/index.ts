@@ -281,13 +281,9 @@ Deno.serve(async (req) => {
       payouts=distributePotLayers(netLayers,ranks,states.map((p:any)=>p.user_id));
     }
     for (const [id,amount] of Object.entries(refunds)) payouts[id]=(payouts[id]||0)+amount;
-    for (const [id,amount] of Object.entries(payouts)) {
-      if (amount>0) {
-        const { error } = await adminClient.from("table_seats").update({ stack: adminClient.rpc ? undefined : undefined }).eq("table_id",hand.table_id).eq("user_id",id);
-        if (error) return reply({ error: error.message },500);
-      }
-    }
-    return reply({ ok:true, handId:hand.id, payouts, rake: Number(hand.pot||0)-Object.values(payouts).reduce((a,b)=>a+b,0), board });
+    const { data: settlement, error: settlementError } = await adminClient.rpc("apply_hand_payouts", { p_hand_id: hand.id, p_payouts: payouts });
+    if (settlementError) return reply({ error: settlementError.message },409);
+    return reply({ ok:true, handId:hand.id, payouts, settlement, rake: Number(hand.pot||0)-Object.values(payouts).reduce((a,b)=>a+b,0), board });
   }
 
   if (body.action === "admin_view_hand_cards") {
