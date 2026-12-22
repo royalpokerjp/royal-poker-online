@@ -42,7 +42,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const next=allowed.has(screen)?screen:'login';
     document.body.dataset.screen=next;
     const visibility={
-      hero:false,
+      hero:next==='login',
       authCard:next==='login',
       onlineLobby:next==='lobby',
       gameLayout:next==='table',
