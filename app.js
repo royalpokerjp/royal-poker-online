@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);let seconds=20,extensions=5,timerId=null,active=false,stack=10000,pot=0,turnDuration=20,extensionDuration=20;
 function toast(t){const el=$('toast');if(!el)return;el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
 function setActions(on){['foldBtn','callBtn','raiseBtn','allinBtn','extendBtn'].forEach(id=>{const e=$(id);if(e)e.disabled=!on});}
-function updateTimer(){if($('timer'))$('timer').textContent=seconds===Infinity?'∞':seconds;if($('timerBar'))$('timerBar').style.width=(seconds===Infinity?'100%':Math.max(0,Math.min(100,Number(seconds)/Math.max(1,turnDuration)*100))+'%');if($('extensionCount'))$('extensionCount').textContent=extensions}
+function updateTimer(){if($('timer'))$('timer').textContent=seconds===Infinity?'∞':seconds;if($('timerBar'))$('timerBar').style.width=seconds===Infinity?'100%':typeof seconds==='number'?Math.max(0,Math.min(100,seconds/Math.max(1,turnDuration)*100))+'%':'0%';if($('extensionCount'))$('extensionCount').textContent=extensions}
 function startTimer(deadline){clearInterval(timerId);const tick=()=>{seconds=Math.max(0,Math.ceil((new Date(deadline).getTime()-Date.now())/1000));updateTimer();if(seconds<=0){clearInterval(timerId);setActions(false);if($('turnState'))$('turnState').textContent='TIME OUT';if(window.royalTimeoutTurn)window.royalTimeoutTurn();}};tick();timerId=setInterval(tick,500)}
 async function submitServerAction(action,amount=0){if(!window.royalPokerSubmitAction){toast('ログインしてテーブルに参加してください');return}await window.royalPokerSubmitAction(action,amount)}
 if($('foldBtn'))$('foldBtn').addEventListener('click',()=>submitServerAction('fold'));
@@ -46,7 +46,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     updateTableTimerLabels(tablesCache.find(t=>t.id===id));
     const {data:hand}=await client.from('hands').select('id,hand_no,status,community_cards,pot,actor_user_id,deadline_at')
       .eq('table_id',id).in('status',['dealing','preflop','flop','turn','river','showdown']).is('ended_at',null).order('started_at',{ascending:false}).limit(1).maybeSingle();
-    if(!hand){currentHand=null;setActions(false);$('handStatus').textContent='テーブル待機中';$('community').replaceChildren(...Array.from({length:5},()=>{const e=document.createElement('span');e.className='card back';e.textContent='♛';return e;}));return;}
+    if(!hand){currentHand=null;clearInterval(timerId);seconds=turnDuration===0?'∞':'—';updateTimer();setActions(false);$('handStatus').textContent='テーブル待機中';$('community').replaceChildren(...Array.from({length:5},()=>{const e=document.createElement('span');e.className='card back';e.textContent='♛';return e;}));return;}
     currentHand=hand;
     $('handStatus').textContent='HAND #'+hand.hand_no+' / '+hand.status.toUpperCase();
     $('pot').textContent=Number(hand.pot||0).toLocaleString();
@@ -70,7 +70,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(myTurn){
       extensions=Math.max(0,5-Number(state?.extensions_used||0));updateTimer();
       $('extendBtn').hidden=turnDuration===0||extensionDuration===0;
-      $('extendBtn').disabled=turnDuration===0||extensionDuration===0||extensions<=0;
+      $('extendBtn').disabled=turnDuration===0||extensionDuration===0||extensions<=0||(extensionDuration===-1&&!hand.deadline_at);
       $('extendBtn').textContent=extensionDuration===-1?'無制限延長':'+'+extensionDuration+'秒 延長';
       $('callAmount').textContent=Math.max(0,Number(betting?.current_bet||0)-Number(state?.street_committed||0)).toLocaleString();
       const range=$('raiseRange'),minimum=Number(betting?.current_bet||0)+Number(betting?.min_raise||200);
