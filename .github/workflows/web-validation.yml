@@ -25,3 +25,5 @@ jobs:
         run: deno test --allow-read supabase/functions/manage/poker_engine_test.ts
       - name: Type-check poker engine
         run: deno check supabase/functions/manage/poker_engine.ts supabase/functions/manage/poker_engine_test.ts
+      - name: Type-check management Edge Function
+        run: deno check supabase/functions/manage/index.ts
