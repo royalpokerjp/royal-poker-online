@@ -146,40 +146,49 @@ Deno.serve(async (req) => {
 
   if (body.action === "start_hand") {
     if (!body.tableId) return reply({ error: "tableId required" }, 400);
-    const { data: readyRows } = await adminClient.from("hand_ready_players").select("user_id").eq("table_id", body.tableId);
-    if (!readyRows || readyRows.length < 2) return reply({ error: "参加準備完了のプレイヤーが2人以上必要です。" }, 400);
-    const readyIds = readyRows.map((r: any) => r.user_id);
-    if (!readyIds.includes(user.id) && !isAdmin) return reply({ error: "着席プレイヤーのみ開始できます。" }, 403);
-    const { data: seats, error: seatsError } = await adminClient.from("table_seats")
-      .select("user_id,seat_no,stack").eq("table_id", body.tableId).in("user_id", readyIds).gt("stack", 0).order("seat_no");
-    if (seatsError) return reply({ error: seatsError.message }, 500);
-    if (!seats || seats.length < 2) return reply({ error: "ハンド開始には2人以上の着席が必要です。" }, 400);
-    const { data: existing } = await adminClient.from("hands").select("id")
-      .eq("table_id", body.tableId).in("status", ["dealing","preflop","flop","turn","river","showdown"]).limit(1).maybeSingle();
-    if (existing) return reply({ error: "このテーブルでは既にハンドが進行中です。" }, 409);
-    const { data: latest } = await adminClient.from("hands").select("hand_no")
-      .eq("table_id", body.tableId).order("hand_no", { ascending: false }).limit(1).maybeSingle();
+    if (!isAdmin) {
+      const { data: ready } = await adminClient.from("hand_ready_players").select("user_id")
+        .eq("table_id", body.tableId).eq("user_id", user.id).maybeSingle();
+      if (!ready) return reply({ error: "参加準備を完了したプレイヤーのみ開始できます。" }, 403);
+    }
+    // The SQL RPC locks the table row and reserves exactly one hand transactionally.
+    const { data: reservation, error: reserveError } = await adminClient.rpc("reserve_hand_start", {
+      p_table_id: body.tableId
+    });
+    if (reserveError) return reply({ error: reserveError.message }, 409);
+    const reserved = Array.isArray(reservation) ? reservation[0] : reservation;
+    if (!reserved?.hand_id || !Array.isArray(reserved.player_ids) || reserved.player_ids.length < 2) {
+      return reply({ error: "ハンド開始に必要なプレイヤー情報を取得できません。" }, 500);
+    }
     const ranks = ["A","K","Q","J","10","9","8","7","6","5","4","3","2"], suits = ["♠","♥","♦","♣"];
     const deck = suits.flatMap(s => ranks.map(r => r + s));
     for (let i = deck.length - 1; i > 0; i--) {
       const random = new Uint32Array(1); crypto.getRandomValues(random);
       const j = random[0] % (i + 1); [deck[i], deck[j]] = [deck[j], deck[i]];
     }
-    const privateCards = seats.map((seat: any) => ({ user_id: seat.user_id, hole_cards: [deck.pop(), deck.pop()] }));
+    const privateCards = reserved.player_ids.map((id: string) => ({ hand_id: reserved.hand_id, user_id: id, hole_cards: [deck.pop(), deck.pop()] }));
     const board = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
-    const { data: hand, error: handError } = await adminClient.from("hands").insert({
-      table_id: body.tableId, hand_no: Number(latest?.hand_no ?? 0) + 1, status: "preflop", community_cards: []
-    }).select("id,hand_no,status").single();
-    if (handError) return reply({ error: handError.message }, 500);
-    const { error: secretError } = await adminClient.from("hand_server_secrets").insert({ hand_id: hand.id, deck, board_cards: board });
-    if (secretError) { await adminClient.from("hands").delete().eq("id", hand.id); return reply({ error: secretError.message }, 500); }
-    const { error: privateError } = await adminClient.from("hand_private_cards").insert(privateCards.map((c: any) => ({ hand_id: hand.id, ...c })));
-    if (privateError) { await adminClient.from("hands").delete().eq("id", hand.id); return reply({ error: privateError.message }, 500); }
-    const stateRows = seats.map((s: any) => ({ hand_id: hand.id, user_id: s.user_id, seat_no: s.seat_no }));
-    const { error: stateError } = await adminClient.from("hand_player_states").insert(stateRows);
-    if (stateError) { await adminClient.from("hands").delete().eq("id", hand.id); return reply({ error: stateError.message }, 500); }
-    await adminClient.from("hand_ready_players").delete().eq("table_id", body.tableId);
-    return reply({ ok: true, hand, players: privateCards.length, message: "2人以上の参加準備が揃ったため、自動でハンドを開始しました。" });
+    const { error: secretError } = await adminClient.from("hand_server_secrets").insert({
+      hand_id: reserved.hand_id, deck, board_cards: board
+    });
+    if (secretError) {
+      await adminClient.from("hands").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", reserved.hand_id);
+      return reply({ error: secretError.message }, 500);
+    }
+    const { error: privateError } = await adminClient.from("hand_private_cards").insert(privateCards);
+    if (privateError) {
+      await adminClient.from("hands").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", reserved.hand_id);
+      return reply({ error: privateError.message }, 500);
+    }
+    const { error: updateError } = await adminClient.from("hands").update({ status: "preflop" })
+      .eq("id", reserved.hand_id).eq("status", "dealing");
+    if (updateError) return reply({ error: updateError.message }, 500);
+    return reply({
+      ok: true,
+      hand: { id: reserved.hand_id, hand_no: reserved.hand_no, status: "preflop" },
+      players: privateCards.length,
+      message: "参加準備が揃ったため、ハンドを開始しました。"
+    });
   }
 
   if (body.action === "advance_street") {
