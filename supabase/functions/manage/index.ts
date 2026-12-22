@@ -1,7 +1,7 @@
 // Supabase Edge Function: secure management actions for ROYAL POKER.
 // Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY as Edge Function secrets.
 // All actual game mutations must be server-authoritative; never trust client chip amounts.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";\nimport { evaluateBestHand, buildSidePots, distributePotLayers, uncalledRefunds } from "./poker_engine.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -238,6 +238,56 @@ Deno.serve(async (req) => {
     const { data: nextState, error: resetError } = await adminClient.rpc("reset_hand_betting_street", { p_hand_id: hand.id, p_next_street: step.status });
     if (resetError) return reply({ error: resetError.message }, 500);
     return reply({ ok: true, status: step.status, communityCards: visible, betting: nextState });
+  }
+
+  if (body.action === "settle_hand") {
+    if (!body.handId) return reply({ error: "handId required" }, 400);
+    const { data: hand, error: handError } = await adminClient.from("hands")
+      .select("id,table_id,status,pot").eq("id",body.handId).maybeSingle();
+    if (handError || !hand) return reply({ error: handError?.message || "Hand not found" }, 404);
+    if (hand.status !== "showdown") return reply({ error: "Hand is not at showdown" }, 409);
+    const { data: states, error: stateError } = await adminClient.from("hand_player_state")
+      .select("user_id,seat_no,total_committed,folded").eq("hand_id",hand.id).order("seat_no");
+    if (stateError || !states?.length) return reply({ error: stateError?.message || "Hand state missing" }, 500);
+    const { data: cards, error: cardsError } = await adminClient.from("hand_private_cards")
+      .select("user_id,hole_cards").eq("hand_id",hand.id);
+    if (cardsError) return reply({ error: cardsError.message }, 500);
+    const { data: secret, error: secretError } = await adminClient.from("hand_server_secrets")
+      .select("board_cards").eq("hand_id",hand.id).single();
+    if (secretError || !secret) return reply({ error: secretError?.message || "Deck missing" }, 500);
+    const board = Array.isArray(secret.board_cards) ? secret.board_cards : [];
+    const live = states.filter((p:any)=>!p.folded);
+    if (!live.length) return reply({ error: "No eligible players" }, 500);
+    const ranks: Record<string,any> = {};
+    if (live.length > 1) {
+      if (board.length !== 5) return reply({ error: "Community board is incomplete" }, 409);
+      for (const p of live) {
+        const hole = cards?.find((x:any)=>x.user_id===p.user_id)?.hole_cards;
+        if (!Array.isArray(hole) || hole.length!==2) return reply({ error: "Player cards missing" }, 500);
+        ranks[p.user_id] = evaluateBestHand([...hole,...board]);
+      }
+    }
+    const bets = states.map((p:any)=>({userId:p.user_id,committed:Number(p.total_committed),folded:p.folded}));
+    const refunds = uncalledRefunds(bets);
+    const layers = buildSidePots(bets);
+    const { data: settings } = await adminClient.from("game_settings").select("rake_basis_points").eq("id",true).maybeSingle();
+    const rakeBps = Math.max(0,Math.min(1000,Number(settings?.rake_basis_points ?? 500)));
+    const netLayers = layers.map(layer=>({...layer,amount:Math.max(0,layer.amount-Math.floor(layer.amount*rakeBps/10000))}));
+    let payouts:Record<string,number> = {};
+    if (live.length===1) {
+      const winner=live[0].user_id;
+      payouts[winner]=netLayers.reduce((sum,p)=>sum+p.amount,0);
+    } else {
+      payouts=distributePotLayers(netLayers,ranks,states.map((p:any)=>p.user_id));
+    }
+    for (const [id,amount] of Object.entries(refunds)) payouts[id]=(payouts[id]||0)+amount;
+    for (const [id,amount] of Object.entries(payouts)) {
+      if (amount>0) {
+        const { error } = await adminClient.from("table_seats").update({ stack: adminClient.rpc ? undefined : undefined }).eq("table_id",hand.table_id).eq("user_id",id);
+        if (error) return reply({ error: error.message },500);
+      }
+    }
+    return reply({ ok:true, handId:hand.id, payouts, rake: Number(hand.pot||0)-Object.values(payouts).reduce((a,b)=>a+b,0), board });
   }
 
   if (body.action === "admin_view_hand_cards") {
