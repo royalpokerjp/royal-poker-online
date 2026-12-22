@@ -719,3 +719,109 @@ body[data-screen] [hidden]{display:none!important}
   }
   body[data-screen="table"] .game-bottom-nav { bottom:24px!important; height:54px!important; }
 }
+
+/* Reference-matched phone table composition: large oval table, compact action dock, bottom breathing room. */
+@media (max-width:600px) {
+  body[data-screen="table"] {
+    height:100dvh!important;
+    min-height:0!important;
+    overflow:hidden!important;
+    overscroll-behavior:none!important;
+  }
+  body[data-screen="table"] .topbar {
+    height:64px!important;
+    min-height:64px!important;
+  }
+  body[data-screen="table"] main {
+    height:calc(100dvh - 64px - 66px - 28px - env(safe-area-inset-bottom))!important;
+    min-height:0!important;
+    overflow:hidden!important;
+    padding:0 5px!important;
+  }
+  body[data-screen="table"] .game-layout {
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:flex-start!important;
+    gap:0!important;
+    height:100%!important;
+    min-height:0!important;
+    overflow:hidden!important;
+  }
+  body[data-screen="table"] .table-panel {
+    flex:1 1 auto!important;
+    min-height:0!important;
+    padding:4px 4px 0!important;
+    overflow:visible!important;
+  }
+  body[data-screen="table"] .table-meta {
+    min-height:26px!important;
+    margin:0 3px 5px!important;
+    font-size:9px!important;
+    letter-spacing:.03em!important;
+  }
+  body[data-screen="table"] .poker-table {
+    width:min(calc(100vw - 22px), 430px)!important;
+    height: min(47dvh, calc(100vw - 22px))!important;
+    min-height:0!important;
+    max-height:none!important;
+    aspect-ratio:1/1!important;
+    margin:0 auto!important;
+    border-width:7px!important;
+  }
+  body[data-screen="table"] .community .card {
+    width:clamp(30px,8vw,42px)!important;
+    height:clamp(45px,11vw,62px)!important;
+    font-size:clamp(18px,4.5vw,25px)!important;
+  }
+  body[data-screen="table"] .seat .avatar {
+    width:clamp(31px,8.5vw,43px)!important;
+    height:clamp(31px,8.5vw,43px)!important;
+    font-size:12px!important;
+  }
+  body[data-screen="table"] .seat-name { font-size:9px!important; padding:3px 5px!important; }
+  body[data-screen="table"] .seat-stack { font-size:9px!important; padding:2px 5px!important; }
+  body[data-screen="table"] .seat .hole .card { width:19px!important; height:28px!important; font-size:10px!important; }
+  body[data-screen="table"] .seat-0 .hole .card { width:23px!important; height:34px!important; font-size:13px!important; }
+  body[data-screen="table"] .table-footer { display:none!important; }
+  body[data-screen="table"] .control-panel {
+    flex:0 0 auto!important;
+    min-height:0!important;
+    padding:3px 9px 4px!important;
+    overflow:visible!important;
+  }
+  body[data-screen="table"] .panel-head { margin:0 0 2px!important; }
+  body[data-screen="table"] .panel-head .eyebrow { font-size:12px!important; }
+  body[data-screen="table"] .timer-wrap { margin:3px 0 6px!important; gap:7px!important; }
+  body[data-screen="table"] .timer-wrap .muted { font-size:10px!important; }
+  body[data-screen="table"] .timer-track { height:7px!important; }
+  body[data-screen="table"] #extendBtn { padding:7px 8px!important; font-size:9px!important; }
+  body[data-screen="table"] .action-grid { gap:5px!important; margin:5px 0 6px!important; }
+  body[data-screen="table"] .action-btn {
+    min-height:57px!important;
+    padding:5px 2px!important;
+    font-size:10px!important;
+    border-radius:10px!important;
+  }
+  body[data-screen="table"] .action-btn .action-symbol { font-size:19px!important; margin-bottom:2px!important; }
+  body[data-screen="table"] .raise-box { margin:2px 0 0!important; padding:5px 7px!important; }
+  body[data-screen="table"] .raise-box label { font-size:9px!important; }
+  body[data-screen="table"] .raise-box label b { font-size:19px!important; }
+  body[data-screen="table"] .raise-box input { margin:4px 0!important; }
+  body[data-screen="table"] .raise-presets { margin:2px 0 4px!important; gap:4px!important; }
+  body[data-screen="table"] .raise-presets button { min-height:28px!important; padding:3px 2px!important; font-size:8px!important; }
+  body[data-screen="table"] #confirmRaise { min-height:28px!important; padding:4px!important; font-size:9px!important; }
+  body[data-screen="table"] .game-bottom-nav {
+    bottom:28px!important;
+    height:60px!important;
+    padding:0!important;
+    width:min(100%,520px)!important;
+  }
+  body[data-screen="table"] .game-bottom-nav button { font-size:8px!important; gap:1px!important; }
+  body[data-screen="table"] .game-bottom-nav button span { font-size:18px!important; }
+}
+@media (max-height:740px) and (max-width:600px) {
+  body[data-screen="table"] .poker-table { height:min(42dvh,calc(100vw - 22px))!important; }
+  body[data-screen="table"] main { height:calc(100dvh - 64px - 60px - 24px - env(safe-area-inset-bottom))!important; }
+  body[data-screen="table"] .game-bottom-nav { bottom:24px!important; height:54px!important; }
+  body[data-screen="table"] .action-btn { min-height:49px!important; }
+}
