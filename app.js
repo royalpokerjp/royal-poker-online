@@ -143,7 +143,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   $('topMenu').addEventListener('click',()=>{const panel=$('tableMenuPanel');panel.hidden=!panel.hidden;$('topMenu').setAttribute('aria-expanded',String(!panel.hidden));});
   $('adminApplicationsBtn').addEventListener('click',async()=>{$('adminToolsBody').hidden=false;$('adminQuickCards').hidden=true;$('adminQuickStatus').textContent='申請一覧を開いています。';await loadAdminRequests();});
   $('adminSettingsBtn').addEventListener('click',()=>{$('tableMenuPanel').hidden=true;$('adminSettingsCard').hidden=false;$('adminSettingsCard').scrollIntoView({behavior:'smooth',block:'start'});});
-  $('adminGMBtn').addEventListener('click',async()=>{$('adminToolsBody').hidden=false;$('adminQuickCards').hidden=false;await $('adminPeekToggleBtn').click();});
+  $('adminGMBtn').addEventListener('click',()=>{$('adminToolsBody').hidden=false;$('adminQuickCards').hidden=!adminPeekVisible;});
 
   tableSelect.addEventListener('change',()=>{updateTableTimerLabels(tablesCache.find(t=>t.id===tableSelect.value));loadSeats();subscribeTable();});
   adminTableSelect.addEventListener('change',syncAdminTableForm);
@@ -255,20 +255,45 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   $('adminQuickRefreshBtn').addEventListener('click',loadAdminRequests);
   $('adminToolsToggleBtn').addEventListener('click',()=>{const body=$('adminToolsBody');body.hidden=!body.hidden;});
   let adminPeekVisible=false;
-  $('adminPeekToggleBtn').addEventListener('click',async()=>{
-    if(adminPeekVisible){adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();$('adminPeekToggleBtn').textContent='GM';return;}
-    if(!currentUser)return;
-    $('adminPeekToggleBtn').disabled=true;$('adminQuickStatus').textContent='カード情報を取得中…';
+  let adminPeekTimer=null;
+  let adminPeekBusy=false;
+  const clearAdminPeek=()=>{
+    if(adminPeekTimer){clearInterval(adminPeekTimer);adminPeekTimer=null;}
+    adminPeekVisible=false;
+    $('adminQuickCards').hidden=true;
+    $('adminQuickCards').replaceChildren();
+    $('adminQuickStatus').textContent='GM OFF — カード確認を停止しています。';
+    $('adminPeekToggleBtn').setAttribute('aria-pressed','false');
+    $('adminPeekToggleBtn').classList.remove('is-on');
+    $('adminPeekToggleLabel').textContent='GM OFF';
+  };
+  const refreshAdminPeek=async()=>{
+    if(!adminPeekVisible||adminPeekBusy||!currentUser)return;
+    adminPeekBusy=true;
     const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_view_hand_cards',tableId:tableSelect.value||undefined}});
-    $('adminPeekToggleBtn').disabled=false;
-    if(error||data?.error){$('adminQuickStatus').textContent='カードを取得できません：'+(data?.error||error?.message);return;}
-    if(!data.hand){$('adminQuickStatus').textContent=data.message||'進行中のハンドはありません。';return;}
-    adminPeekVisible=true;$('adminQuickCards').hidden=false;$('adminQuickCards').replaceChildren();
+    adminPeekBusy=false;
+    if(!adminPeekVisible)return;
+    if(error||data?.error){$('adminQuickStatus').textContent='カード情報を更新できません：'+(data?.error||error?.message);return;}
+    $('adminQuickCards').replaceChildren();
+    if(!data.hand){$('adminQuickStatus').textContent=data.message||'進行中のハンドはありません。GM ONのまま待機中です。';return;}
     const line=(label,cards)=>{const p=document.createElement('p');p.className='micro';p.textContent=label+'：'+(Array.isArray(cards)&&cards.length?cards.join('　'):'なし');$('adminQuickCards').appendChild(p);};
-    $('adminQuickStatus').textContent='HAND #'+data.hand.handNo+' / '+data.hand.status+' — 管理者専用表示';
-    line('公開済みコミュニティ',data.communityCards);line('未来のコミュニティ（フロップ・ターン・リバー）',data.futureCommunityCards);
+    $('adminQuickStatus').textContent='GM ON — HAND #'+data.hand.handNo+' / '+data.hand.status+'（自動更新中）';
+    line('公開済みコミュニティ',data.communityCards);
+    line('コミュニティカード先読み',data.futureCommunityCards);
     (data.players||[]).forEach((p,i)=>line(p.displayName||('Player '+(i+1)),p.cards));
-    $('adminPeekToggleBtn').textContent='GMを閉じる';
+    $('adminQuickCards').hidden=false;
+  };
+  $('adminPeekToggleBtn').addEventListener('click',async()=>{
+    if(adminPeekVisible){clearAdminPeek();return;}
+    if(!currentUser||!profileLabel.textContent.includes('権限：admin')){$('adminQuickStatus').textContent='GMは管理者アカウントのみ利用できます。';return;}
+    adminPeekVisible=true;
+    $('adminPeekToggleBtn').setAttribute('aria-pressed','true');
+    $('adminPeekToggleBtn').classList.add('is-on');
+    $('adminPeekToggleLabel').textContent='GM ON';
+    $('adminQuickCards').hidden=false;
+    $('adminQuickStatus').textContent='カード情報を取得中…';
+    await refreshAdminPeek();
+    if(adminPeekVisible&&!adminPeekTimer)adminPeekTimer=setInterval(refreshAdminPeek,2000);
   });
   const loadSettings=async()=>{
     const {data,error}=await client.from('game_settings').select('small_blind,big_blind,rake_basis_points').eq('id',true).maybeSingle();
@@ -306,7 +331,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const refresh=async(session)=>{
     currentUser=session?.user||null;
     if(session?.user){await loadLobby();subscribeTable();}
-    if(!session?.user){setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();return;}
+    if(!session?.user){setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;clearAdminPeek();return;}
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
     if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
