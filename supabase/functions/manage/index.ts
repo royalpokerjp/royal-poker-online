@@ -156,14 +156,31 @@ Deno.serve(async (req) => {
 
   if (body.action === "player_ready") {
     if (!body.tableId) return reply({ error: "tableId required" }, 400);
-    const { data: seat } = await adminClient.from("table_seats").select("user_id")
-      .eq("table_id", body.tableId).eq("user_id", user.id).maybeSingle();
-    if (!seat) return reply({ error: "着席中のプレイヤーのみ参加できます。" }, 403);
-    const { data: table } = await adminClient.from("tables").select("is_open").eq("id", body.tableId).single();
+    const { data: table, error: tableError } = await adminClient.from("tables")
+      .select("is_open").eq("id", body.tableId).maybeSingle();
+    if (tableError) return reply({ error: tableError.message }, 500);
     if (!table?.is_open) return reply({ error: "このテーブルは現在閉じています。" }, 403);
-    const { error } = await adminClient.from("hand_ready_players").upsert({ table_id: body.tableId, user_id: user.id }, { onConflict: "table_id,user_id" });
+
+    // Activate admin-funded reservations before checking the player's seat.
+    // Previously activation happened only inside reserve_hand_start, creating a deadlock:
+    // player_ready required table_seats, while table_seats was populated only at hand start.
+    const { error: activationError } = await adminClient.rpc("activate_queued_seats", {
+      p_table_id: body.tableId
+    });
+    if (activationError) return reply({ error: activationError.message }, 409);
+
+    const { data: seat, error: seatError } = await adminClient.from("table_seats").select("user_id")
+      .eq("table_id", body.tableId).eq("user_id", user.id).maybeSingle();
+    if (seatError) return reply({ error: seatError.message }, 500);
+    if (!seat) return reply({ error: "管理者の参加承認とチップ配布が完了してから、ハンドに参加できます。" }, 403);
+
+    const { error } = await adminClient.from("hand_ready_players").upsert(
+      { table_id: body.tableId, user_id: user.id }, { onConflict: "table_id,user_id" }
+    );
     if (error) return reply({ error: error.message }, 500);
-    const { count } = await adminClient.from("hand_ready_players").select("user_id", { count: "exact", head: true }).eq("table_id", body.tableId);
+    const { count, error: countError } = await adminClient.from("hand_ready_players")
+      .select("user_id", { count: "exact", head: true }).eq("table_id", body.tableId);
+    if (countError) return reply({ error: countError.message }, 500);
     return reply({ ok: true, readyCount: count ?? 0, shouldStart: (count ?? 0) >= 2 });
   }
 
