@@ -1,3 +1,16 @@
+-- Durable ledger for rake retained by the platform.
+create table if not exists public.hand_rake_ledger (
+  hand_id uuid primary key references public.hands(id) on delete cascade,
+  table_id uuid not null references public.tables(id) on delete cascade,
+  gross_pot bigint not null check(gross_pot>=0),
+  rake_basis_points integer not null check(rake_basis_points between 0 and 1000),
+  rake_amount bigint not null check(rake_amount>=0),
+  net_pot bigint not null check(net_pot>=0),
+  recorded_at timestamptz not null default now()
+);
+alter table public.hand_rake_ledger enable row level security;
+revoke all on public.hand_rake_ledger from anon,authenticated;
+
 -- Finalize settled hands so the table can start the next hand, and persist the rake ledger atomically.
 create or replace function public.apply_hand_payouts(p_hand_id uuid,p_payouts jsonb)
 returns jsonb language plpgsql security definer set search_path=public as $$
