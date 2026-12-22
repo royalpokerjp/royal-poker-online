@@ -273,7 +273,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const {data,error}=await client.auth.signInWithPassword({email,password});
     signIn.disabled=false;
     if(error){setStatus('ログインできません：'+error.message);return;}
-    await refresh(data.session);
+    setStatus('ログインしました。アカウント情報を読み込んでいます…');
   });
   signUp.addEventListener('click',async()=>{
     const email=$('authEmail').value.trim(),password=$('authPassword').value,display_name=$('authDisplayName').value.trim()||'Player';
@@ -285,9 +285,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     signUp.disabled=false;
     if(error){setStatus('登録できません：'+error.message);return;}
     if(!data.session){setStatus('確認メールを送信しました。メール認証後にログインすると、今回の同意が保存されます。');return;}
-    const saved=await recordTermsConsent();if(saved)await refresh(data.session);
+    await recordTermsConsent();
   });
   signOut.addEventListener('click',async()=>{const {error}=await client.auth.signOut();if(error){setStatus('ログアウトできません：'+error.message);return;}profileLabel.textContent='未ログイン';setStatus('ログアウトしました。');});
   const {data:{session}}=await client.auth.getSession();await refresh(session);
-  client.auth.onAuthStateChange((_event,nextSession)=>{refresh(nextSession);});
+  client.auth.onAuthStateChange((_event,nextSession)=>{setTimeout(()=>{refresh(nextSession).catch(error=>{setStatus('ログイン後の読み込みに失敗しました：'+(error?.message||error));});},0);});
 })();
