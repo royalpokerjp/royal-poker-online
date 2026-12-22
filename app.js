@@ -67,61 +67,18 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
     const {data,error}=await client.functions.invoke('manage',{body:{action:'request_join',tableId:tableSelect.value,seatNo:Number($('onlineSeatSelect').value),amount:Number($('onlineJoinAmount').value)}});
     lobbyStatus.textContent=error||data?.error?'申請できません：'+(data?.error||error?.message):'参加申請を受け付けました。管理者の無料チップ承認をお待ちください。';
   });
-  $('onlineStartHandBtn').addEventListener('click',async()=>{
-    if(!tableSelect.value){$('onlineAdminGameStatus').textContent='テーブルを選択してください。';return;}
-    const {data,error}=await client.functions.invoke('manage',{body:{action:'start_hand',tableId:tableSelect.value}});
-    $('onlineAdminGameStatus').textContent=error||data?.error?'開始できません：'+(data?.error||error?.message):data.message+'（'+data.players+'人）';
+  $('onlineReadyBtn').addEventListener('click',async()=>{
+    if(!currentUser){lobbyStatus.textContent='先にログインしてください。';return;}
+    if(!tableSelect.value){lobbyStatus.textContent='テーブルを選択してください。';return;}
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'player_ready',tableId:tableSelect.value}});
+    if(error||data?.error){lobbyStatus.textContent='参加できません：'+(data?.error||error?.message);return;}
+    lobbyStatus.textContent='参加準備完了：'+data.readyCount+'人。2人以上で自動的にハンドが始まります。';
+    if(data.shouldStart){
+      const started=await client.functions.invoke('manage',{body:{action:'start_hand',tableId:tableSelect.value}});
+      if(started.error||started.data?.error){lobbyStatus.textContent='自動開始待機中：'+(started.data?.error||started.error?.message);}
+      else {lobbyStatus.textContent=started.data.message;await renderLiveHand();}
+    }
   });
-  $('onlineAdvanceBtn').addEventListener('click',async()=>{
-    if(!tableSelect.value){$('onlineAdminGameStatus').textContent='テーブルを選択してください。';return;}
-    const {data,error}=await client.functions.invoke('manage',{body:{action:'advance_street',tableId:tableSelect.value}});
-    $('onlineAdminGameStatus').textContent=error||data?.error?'進行できません：'+(data?.error||error?.message):'公開：'+(data.communityCards||[]).join(' ');
-  });
-
-  const loadAdminRequests=async()=>{
-    adminStatus.textContent='申請を読み込み中…'; adminList.replaceChildren();
-    const [joins,rebuy]=await Promise.all([
-      client.from('join_requests').select('id,table_id,user_id,requested_at,status,requested_chips,profiles(display_name)').in('status',['pending','queued','funded']).order('requested_at'),
-      client.from('rebuy_requests').select('id,table_id,user_id,amount,requested_at,status,profiles(display_name)').eq('status','pending').order('requested_at')
-    ]);
-    if(joins.error||rebuy.error){adminStatus.textContent='取得エラー：'+(joins.error?.message||rebuy.error?.message);return;}
-    const rows=[...(joins.data||[]).map(x=>({...x,kind:'参加申請',action:'grant_free_chips'})),...(rebuy.data||[]).map(x=>({...x,kind:'リバイ申請',action:'decide_rebuy'}))];
-    if(!rows.length){adminStatus.textContent='未処理の申請はありません。';return;}
-    adminStatus.textContent=rows.length+'件の未処理申請';
-    rows.forEach(item=>{
-      const card=document.createElement('div');card.className='rule-row';card.style.cssText='display:block;padding:14px 0';
-      const title=document.createElement('strong');title.textContent=item.kind+'：'+(item.profiles?.display_name||item.user_id);
-      const detail=document.createElement('p');detail.className='micro';detail.textContent=(item.amount?Number(item.amount).toLocaleString()+'チップ / ':'')+'申請日時 '+new Date(item.requested_at).toLocaleString('ja-JP');
-      const actions=document.createElement('div');actions.className='auth-actions';
-      for(const [label,accepted] of [['承認',true],['拒否',false]]){
-        const btn=document.createElement('button');btn.className=accepted?'gold-btn':'outline-btn';btn.textContent=label;
-        btn.addEventListener('click',async()=>{
-          btn.disabled=true;adminStatus.textContent='処理中…';
-          const {data,error}=await client.functions.invoke('manage',{body:item.action==='grant_free_chips'?{action:item.action,requestId:item.id,chips:Number(item.requested_chips)}:{action:item.action,requestId:item.id,accepted}});
-          if(error||data?.error){adminStatus.textContent='処理できません：'+(data?.error||error?.message||'Edge Function未設定の可能性があります');btn.disabled=false;return;}
-          adminStatus.textContent='判定を記録しました。';await loadAdminRequests();
-        });
-        actions.appendChild(btn);
-      }
-      card.append(title,detail,actions);adminList.appendChild(card);
-    });
-  };
-  $('refreshRequestsBtn').addEventListener('click',loadAdminRequests);
-  $('adminViewCardsBtn').addEventListener('click',async()=>{
-    const status=$('adminCardsStatus'),result=$('adminCardsResult');
-    status.textContent='カード情報を取得中…';result.replaceChildren();
-    const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_view_hand_cards'}});
-    if(error||data?.error){status.textContent='確認できません：'+(data?.error||error?.message||'サーバーエラー');return;}
-    status.textContent=data.message||'カード情報を取得しました。';
-    if(!data.hand){return;}
-    const board=document.createElement('p');board.className='micro';board.textContent='公開済みコミュニティカード：'+(data.communityCards?.length?data.communityCards.join(' '):'まだありません');
-    const peek=document.createElement('p');peek.className='micro';peek.textContent='先読み・全5枚：'+(data.futureCommunityCards?.length?data.futureCommunityCards.join(' '):'サーバー配札情報なし');
-    result.append(board,peek);
-    (data.players||[]).forEach(player=>{
-      const row=document.createElement('p');row.className='micro';row.textContent=(player.displayName||'Player')+'：'+(player.cards?.length?player.cards.join(' '):'カードなし');result.appendChild(row);
-    });
-  });
-
   const refresh=async(session)=>{\n    currentUser=session?.user||null;\n    if(session?.user){await loadLobby();subscribeTable();}
     if(!session?.user){profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;return;}
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
