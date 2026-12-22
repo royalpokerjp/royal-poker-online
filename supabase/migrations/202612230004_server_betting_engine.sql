@@ -160,7 +160,7 @@ begin
     return jsonb_build_object('ok',true,'paid',paid,'hand_complete',true,'winner_by_fold',next_actor);
   end if;
   select user_id into next_actor from public.hand_player_state
-    where hand_id=p_hand_id and not folded and not all_in and (not acted or street_committed<b.current_bet)
+    where hand_id=p_hand_id and not folded and not all_in and (not acted or street_committed<(select current_bet from public.hand_betting_state where hand_id=p_hand_id))
     order by ((seat_no-(select seat_no from public.hand_player_state where hand_id=p_hand_id and user_id=p_user_id)+9)%9) limit 1;
   select count(*) into pending_count from public.hand_player_state
     where hand_id=p_hand_id and not folded and not all_in and (not acted or street_committed<b.current_bet);
