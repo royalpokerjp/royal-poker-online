@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);let seconds=20,extensions=5,timerId=null
 function toast(t){const el=$('toast');if(!el)return;el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
 function setActions(on){['foldBtn','callBtn','raiseBtn','allinBtn','extendBtn'].forEach(id=>{const e=$(id);if(e)e.disabled=!on});}
 function updateTimer(){if($('timer'))$('timer').textContent=seconds;if($('timerBar'))$('timerBar').style.width=(seconds/20*100)+'%';if($('extensionCount'))$('extensionCount').textContent=extensions}
-function startTimer(deadline){clearInterval(timerId);const tick=()=>{seconds=Math.max(0,Math.ceil((new Date(deadline).getTime()-Date.now())/1000));updateTimer();if(seconds<=0){clearInterval(timerId);setActions(false);if($('turnState'))$('turnState').textContent='TIME OUT'}};tick();timerId=setInterval(tick,500)}
+function startTimer(deadline){clearInterval(timerId);const tick=()=>{seconds=Math.max(0,Math.ceil((new Date(deadline).getTime()-Date.now())/1000));updateTimer();if(seconds<=0){clearInterval(timerId);setActions(false);if($('turnState'))$('turnState').textContent='TIME OUT';if(window.royalTimeoutTurn)window.royalTimeoutTurn();}};tick();timerId=setInterval(tick,500)}
 async function submitServerAction(action,amount=0){if(!window.royalPokerSubmitAction){toast('ログインしてテーブルに参加してください');return}await window.royalPokerSubmitAction(action,amount)}
 if($('foldBtn'))$('foldBtn').addEventListener('click',()=>submitServerAction('fold'));
 if($('callBtn'))$('callBtn').addEventListener('click',()=>submitServerAction('call'));
@@ -10,7 +10,7 @@ if($('allinBtn'))$('allinBtn').addEventListener('click',()=>submitServerAction('
 if($('raiseBtn'))$('raiseBtn').addEventListener('click',()=>{$('raiseBox').hidden=!$('raiseBox').hidden});
 if($('raiseRange'))$('raiseRange').addEventListener('input',e=>$('raiseValue').textContent=Number(e.target.value).toLocaleString());
 if($('confirmRaise'))$('confirmRaise').addEventListener('click',()=>submitServerAction('raise',Number($('raiseRange').value)));
-if($('extendBtn'))$('extendBtn').addEventListener('click',()=>toast('延長機能はサーバー側の時間管理と接続中です'));
+if($('extendBtn'))$('extendBtn').addEventListener('click',async()=>{if(!window.royalPokerExtendTurn){toast('ログインしてテーブルに参加してください');return}await window.royalPokerExtendTurn()});
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 (async function initRoyalAuth(){
   const status=$('authStatus'), profileLabel=$('authProfile'), signIn=$('signInBtn'), signUp=$('signUpBtn'), signOut=$('signOutBtn');
@@ -56,7 +56,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     $('turnState').textContent=myTurn?'YOUR TURN':'WAITING';
     setActions(myTurn);
     if(myTurn&&hand.deadline_at)startTimer(hand.deadline_at);else clearInterval(timerId);
-    if(myTurn){const {data:betting}=await client.from('hand_betting_state').select('current_bet').eq('hand_id',hand.id).maybeSingle();const {data:state}=await client.from('hand_player_state').select('street_committed').eq('hand_id',hand.id).eq('user_id',currentUser.id).maybeSingle();$('callAmount').textContent=Math.max(0,Number(betting?.current_bet||0)-Number(state?.street_committed||0)).toLocaleString();}
+    if(myTurn){extensions=Math.max(0,5-Number(state?.extensions_used||0));updateTimer();const {data:betting}=await client.from('hand_betting_state').select('current_bet').eq('hand_id',hand.id).maybeSingle();const {data:state}=await client.from('hand_player_state').select('street_committed,extensions_used').eq('hand_id',hand.id).eq('user_id',currentUser.id).maybeSingle();$('callAmount').textContent=Math.max(0,Number(betting?.current_bet||0)-Number(state?.street_committed||0)).toLocaleString();}
   };
   const loadSeats=async()=>{
     const id=tableSelect.value;seatList.replaceChildren();if(!id)return;await renderLiveHand();
@@ -82,7 +82,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const {data,error}=await client.functions.invoke('manage',{body:{action:'request_join',tableId:tableSelect.value,seatNo:Number($('onlineSeatSelect').value),amount:Number($('onlineJoinAmount').value)}});
     lobbyStatus.textContent=error||data?.error?'申請できません：'+(data?.error||error?.message):'参加申請を受け付けました。管理者の無料チップ承認をお待ちください。';
   });
-  window.royalPokerSubmitAction=async(pokerAction,raiseTo=0)=>{
+  window.royalPokerExtendTurn=async()=>{if(!currentHand)return;const {data,error}=await client.functions.invoke('manage',{body:{action:'extend_turn',handId:currentHand.id}});if(error||data?.error){toast('延長できません：'+(data?.error||error?.message));return;}extensions=Number(data.result.extensions_remaining);startTimer(data.result.deadline_at);updateTimer();};\n  window.royalTimeoutTurn=async()=>{if(!currentHand)return;const {data,error}=await client.functions.invoke('manage',{body:{action:'timeout_turn',handId:currentHand.id}});if(error||data?.error){toast('時間切れ処理待機：'+(data?.error||error?.message));return;}if(data.result?.street_complete){const moved=await client.functions.invoke('manage',{body:{action:'advance_street',tableId:tableSelect.value}});if(!moved.error&&!moved.data?.error&&moved.data?.status==='showdown')await client.functions.invoke('manage',{body:{action:'settle_hand',handId:currentHand.id}});}await renderLiveHand();await loadSeats();};\n  window.royalPokerSubmitAction=async(pokerAction,raiseTo=0)=>{
     if(!currentUser||!currentHand){toast('進行中のハンドがありません');return;}
     setActions(false);
     const {data,error}=await client.functions.invoke('manage',{body:{action:'submit_action',handId:currentHand.id,pokerAction,raiseTo}});
