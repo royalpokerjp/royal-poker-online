@@ -119,6 +119,7 @@ begin
   select stack into seat_stack from public.table_seats where table_id=h.table_id and user_id=p_user_id for update;
   if ps.folded or ps.all_in or seat_stack is null then raise exception 'Player cannot act'; end if;
   to_call:=greatest(0,b.current_bet-ps.street_committed);
+  if ps.acted and b.current_bet>ps.street_committed and p_action in ('bet','raise') then raise exception 'Betting was not reopened by the short all-in'; end if;
   if p_action='fold' then update public.hand_player_state set folded=true,acted=true where hand_id=p_hand_id and user_id=p_user_id;
   elsif p_action='check' then
     if to_call<>0 then raise exception 'Cannot check facing a bet'; end if;
