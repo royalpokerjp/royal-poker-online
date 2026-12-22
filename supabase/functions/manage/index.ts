@@ -114,6 +114,21 @@ Deno.serve(async (req) => {
     const tableCheck = await adminClient.from("tables").select("id,is_open,max_entry_chips,max_rebuy_chips").eq("id", body.tableId).maybeSingle();
     if (!tableCheck.data) return reply({ error: "Table not found" }, 404);
     if (body.action === "request_join") {
+      // Give an actionable message when this user already occupies any table.
+      const { data: existingSeat, error: existingSeatError } = await adminClient
+        .from("table_seats").select("table_id,seat_no").eq("user_id", user.id).maybeSingle();
+      if (existingSeatError) return reply({ error: existingSeatError.message }, 500);
+      if (existingSeat) {
+        const { data: seatedTable, error: seatedTableError } = await adminClient
+          .from("tables").select("name").eq("id", existingSeat.table_id).maybeSingle();
+        if (seatedTableError) return reply({ error: seatedTableError.message }, 500);
+        const seatedTableName = seatedTable?.name || "参加中のテーブル";
+        const seatLabel = existingSeat.seat_no ? `のSeat ${existingSeat.seat_no}` : "";
+        const message = existingSeat.table_id === body.tableId
+          ? `すでに${seatedTableName}${seatLabel}に座っています。`
+          : `現在、${seatedTableName}${seatLabel}に参加しています。別のテーブルへ参加するには、先に現在のテーブルから退出してください。`;
+        return reply({ ok: false, already_seated: true, message });
+      }
       const seatNo = Number(body.seatNo);
       const amount = Number(body.amount);
       const cap = Number(tableCheck.data.max_entry_chips ?? 50000);
