@@ -24,6 +24,17 @@ Deno.test("side pots and split winners distribute odd chip by seat order",()=>{
   assertEquals(distributePotLayers([{amount:101,eligibleUserIds:["a","b"]}],ranks,["a","b"]),{a:51,b:50});
 });
 
+Deno.test("dead side pot is awarded to the remaining live player",()=>{
+  assertEquals(buildSidePots([
+    {userId:"a",committed:100},
+    {userId:"b",committed:200,folded:true},
+    {userId:"c",committed:200,folded:true}
+  ]),[
+    {amount:300,eligibleUserIds:["a"]},
+    {amount:200,eligibleUserIds:["a"]}
+  ]);
+});
+
 Deno.test("returns unmatched top bet to its owner",()=>{
   assertEquals(uncalledRefunds([{userId:"a",committed:100},{userId:"b",committed:250},{userId:"c",committed:100}]),{b:150});
   assertEquals(buildSidePots([{userId:"a",committed:100},{userId:"b",committed:250},{userId:"c",committed:100}]),[{amount:300,eligibleUserIds:["a","b","c"]}]);
