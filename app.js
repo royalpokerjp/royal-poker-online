@@ -281,7 +281,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(!termsCheckbox.checked){setStatus('規約全文を確認し、同意欄にチェックしてください。');return;}
     if(!email||password.length<8){setStatus('メールアドレスと8文字以上のパスワードを入力してください。');return;}
     signUp.disabled=true;setStatus('アカウント作成中…');
-    const {data,error}=await client.auth.signUp({email,password,options:{data:{display_name,royal_terms_version:TERMS_VERSION,royal_terms_accepted:true}}});
+    const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:'https://royalpokerjp.github.io/royal-poker-online/',data:{display_name,royal_terms_version:TERMS_VERSION,royal_terms_accepted:true}}});
     signUp.disabled=false;
     if(error){setStatus('登録できません：'+error.message);return;}
     if(!data.session){setStatus('確認メールを送信しました。メール認証後にログインすると、今回の同意が保存されます。');return;}
