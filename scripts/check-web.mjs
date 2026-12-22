@@ -8,10 +8,10 @@ const uniqueIds = new Set(ids);
 assert.equal(uniqueIds.size, ids.length, "index.html contains duplicate IDs");
 
 const optionalIds = new Set(["dealBtn"]);
-const references = [...js.matchAll(/\$\(['"]([^'"]+)['"]\)/g)].map((match) => match[1]);
+const references = [...js.matchAll(/\$\([\x27"]([^\x27"]+)[\x27"]\)/g)].map((match) => match[1]);
 const missing = [...new Set(references.filter((id) => !uniqueIds.has(id) && !optionalIds.has(id)))];
-assert.deepEqual(missing, [], \`app.js references missing HTML IDs: \${missing.join(", ")}\`);
+assert.deepEqual(missing, [], "app.js references missing HTML IDs");
 
 assert.match(js, /const refresh=async\(session\)=>\{/);
-assert.doesNotMatch(js, /\\n\s+currentUser/, "auth refresh must not contain escaped source newlines");
+assert.equal(js.includes("\\n    currentUser"), false, "auth refresh contains escaped source newlines");
 console.log("Web source checks passed.");
