@@ -167,16 +167,19 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(error){$('blindStatus').textContent='設定取得エラー：'+error.message;return;}
     if(!data)return;
     $('smallBlindInput').value=data.small_blind;$('bigBlindInput').value=data.big_blind;
+    $('rakePercentInput').value=(Number(data.rake_basis_points)/100).toFixed(2).replace(/\\.?0+$/,'');
     const label=Number(data.small_blind).toLocaleString()+' / '+Number(data.big_blind).toLocaleString();
     $('blindDisplay').textContent=label;$('rulesBlindDisplay').textContent=label;
     $('blindStatus').textContent='サーバー保存済み：'+label+' / レーキ '+(Number(data.rake_basis_points)/100)+'%';
   };
   $('saveBlindBtn').addEventListener('click',async()=>{
     if(!currentUser){$('blindStatus').textContent='管理者ログインが必要です。';return;}
-    const small=Number($('smallBlindInput').value),big=Number($('bigBlindInput').value);
+    const small=Number($('smallBlindInput').value),big=Number($('bigBlindInput').value),rakePercent=Number($('rakePercentInput').value);
     if(!Number.isSafeInteger(small)||!Number.isSafeInteger(big)||small<1||big<=small){$('blindStatus').textContent='入力エラー：SBは1以上、BBはSBより大きい整数にしてください。';return;}
+    if(!Number.isFinite(rakePercent)||rakePercent<0||rakePercent>10){$('blindStatus').textContent='レーキ率は0〜10%で入力してください。';return;}
+    const rakeBasisPoints=Math.round(rakePercent*100);
     $('saveBlindBtn').disabled=true;
-    const {error}=await client.functions.invoke('manage',{body:{action:'update_settings',smallBlind:small,bigBlind:big,rakeBasisPoints:500}});
+    const {error}=await client.functions.invoke('manage',{body:{action:'update_settings',smallBlind:small,bigBlind:big,rakeBasisPoints}});
     $('saveBlindBtn').disabled=false;
     if(error){$('blindStatus').textContent='保存できません：'+error.message;return;}
     await loadSettings();toast('ブラインド設定を保存しました');
