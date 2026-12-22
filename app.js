@@ -88,7 +88,11 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const {data,error}=await client.functions.invoke('manage',{body:{action:'submit_action',handId:currentHand.id,pokerAction,raiseTo}});
     if(error||data?.error){toast('操作できません：'+(data?.error||error?.message));await renderLiveHand();return;}
     if($('raiseBox'))$('raiseBox').hidden=true;
-    if(data.result?.street_complete){toast('ベッティングラウンド終了');}
+    if(data.result?.street_complete){
+      const progressed=await client.functions.invoke('manage',{body:{action:'advance_street',tableId:tableSelect.value}});
+      if(progressed.error||progressed.data?.error){toast('ラウンド進行待機：'+(progressed.data?.error||progressed.error?.message));}
+      else toast('次のラウンドへ進みました');
+    }
     await renderLiveHand();await loadSeats();
   };
   $('onlineReadyBtn').addEventListener('click',async()=>{
