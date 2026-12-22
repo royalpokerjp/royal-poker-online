@@ -16,7 +16,7 @@ if($('allinBtn'))$('allinBtn').addEventListener('click',()=>submitServerAction('
 document.querySelectorAll('[data-game-tab]').forEach(b=>b.addEventListener('click',()=>{
  const tab=b.dataset.gameTab;
  if(tab==='menu'){const p=$('tableMenuPanel');p.hidden=!p.hidden;$('tableMenuBtn').setAttribute('aria-expanded',String(!p.hidden));}
- else if(tab==='rebuy'){const p=$('tableMenuPanel');p.hidden=false;$('tableMenuBtn').setAttribute('aria-expanded','true');$('rebuyAmount')?.focus();}
+ else if(tab==='rebuy'){$('rebuyBtn')?.click();}
  else if(tab==='players'){toast('参加状況はテーブル上の着席表示に反映されています');}
  else if(tab==='info'){toast('ブラインド・参加人数・ハンド情報を表示しています');}
  else if(tab==='history'){toast('スタック履歴は準備中です');}
@@ -248,10 +248,10 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   };
   $('refreshRequestsBtn').addEventListener('click',loadAdminRequests);
   $('adminQuickRefreshBtn').addEventListener('click',loadAdminRequests);
-  $('adminToolsToggleBtn').addEventListener('click',()=>{const body=$('adminToolsBody');body.hidden=!body.hidden;$('adminToolsToggleBtn').textContent=body.hidden?'管理者ツール':'管理者ツールを閉じる';});
+  $('adminToolsToggleBtn').addEventListener('click',()=>{const body=$('adminToolsBody');body.hidden=!body.hidden;$('adminToolsToggleBtn').textContent=body.hidden?'申請':'申請を閉じる';});
   let adminPeekVisible=false;
   $('adminPeekToggleBtn').addEventListener('click',async()=>{
-    if(adminPeekVisible){adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();$('adminPeekToggleBtn').textContent='全カード確認を表示';return;}
+    if(adminPeekVisible){adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();$('adminPeekToggleBtn').textContent='GM';return;}
     if(!currentUser)return;
     $('adminPeekToggleBtn').disabled=true;$('adminQuickStatus').textContent='カード情報を取得中…';
     const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_view_hand_cards',tableId:tableSelect.value||undefined}});
@@ -263,7 +263,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     $('adminQuickStatus').textContent='HAND #'+data.hand.handNo+' / '+data.hand.status+' — 管理者専用表示';
     line('公開済みコミュニティ',data.communityCards);line('未来のコミュニティ（フロップ・ターン・リバー）',data.futureCommunityCards);
     (data.players||[]).forEach((p,i)=>line(p.displayName||('Player '+(i+1)),p.cards));
-    $('adminPeekToggleBtn').textContent='全カード確認を隠す';
+    $('adminPeekToggleBtn').textContent='GMを閉じる';
   });
   const loadSettings=async()=>{
     const {data,error}=await client.from('game_settings').select('small_blind,big_blind,rake_basis_points').eq('id',true).maybeSingle();
