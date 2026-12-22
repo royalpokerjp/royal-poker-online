@@ -84,7 +84,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     }
   };
   const loadSeats=async()=>{
-    const id=tableSelect.value;seatList.replaceChildren();if(!id)return;await renderLiveHand();
+    const id=tableSelect.value;seatList.replaceChildren();if(!id)return;
     const {data,error}=await client.from('table_seats').select('seat_no,user_id,stack,profiles(display_name)').eq('table_id',id).order('seat_no');
     if(error){lobbyStatus.textContent='着席状況取得エラー：'+error.message;return;}
     const occupied=new Map((data||[]).map(s=>[Number(s.seat_no),s]));
@@ -109,6 +109,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     (data||[]).forEach(s=>{const p=document.createElement('p');p.className='micro';p.textContent='Seat '+s.seat_no+'：'+(s.profiles?.display_name||'Player')+' / '+Number(s.stack).toLocaleString()+' chips';seatList.appendChild(p);});
     if(!data?.length){const p=document.createElement('p');p.className='micro';p.textContent='まだ着席プレイヤーはいません。';seatList.appendChild(p);}
     lobbyStatus.textContent='リアルタイム同期中';
+    await renderLiveHand();
   };
   const subscribeTable=()=>{
     if(realtimeChannel)client.removeChannel(realtimeChannel);
