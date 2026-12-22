@@ -22,7 +22,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   window.royalPokerClient=client;
   const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
   let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null;
-  const tableSelect=$('onlineTableSelect'), seatList=$('onlineSeatList'), lobbyStatus=$('onlineLobbyStatus'), adminTableSelect=$('adminTableSelect');
+  const tableSelect=$('onlineTableSelect'), seatList=$('onlineSeatList'), lobbyStatus=$('onlineLobbyStatus'), adminTableSelect=$('adminTableSelect'), adminQuickRequestsList=$('adminQuickRequestsList');
   const syncAdminTableForm=()=>{const t=tablesCache.find(x=>x.id===adminTableSelect.value);if(!t)return;$('adminTurnSecondsSelect').value=String(t.turn_seconds??20);$('adminExtensionSecondsSelect').value=String(t.extension_seconds??20);$('adminTableSettingsStatus').textContent=t.name+'：'+(t.is_open?'オンライン':'オフライン')+' / 持ち時間 '+(Number(t.turn_seconds)===0?'無制限':t.turn_seconds+'秒')+' / 延長 '+(Number(t.extension_seconds)===-1?'無制限':t.extension_seconds+'秒');};
   const updateTableTimerLabels=(t)=>{if(!t)return;turnDuration=Number(t.turn_seconds??20);extensionDuration=Number(t.extension_seconds??20);$('rulesTurnTime').textContent=turnDuration===0?'無制限':turnDuration+'秒';$('rulesExtensionTime').textContent=extensionDuration===-1?'無制限（そのターンの時間制限解除）':extensionDuration===0?'0秒（延長なし）':extensionDuration+'秒（最大5回）';$('timer').textContent=turnDuration===0?'∞':String(turnDuration);$('extendBtn').textContent=extensionDuration===-1?'無制限延長':extensionDuration===0?'延長なし':'+'+extensionDuration+'秒 延長';};
   const loadLobby=async()=>{
@@ -148,17 +148,19 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     }
   });
   const loadAdminRequests=async()=>{
-    adminList.replaceChildren();adminStatus.textContent='申請を読み込み中…';
+    adminList.replaceChildren();adminQuickRequestsList.replaceChildren();adminStatus.textContent='申請を読み込み中…';$('adminQuickStatus').textContent='申請を読み込み中…';
     const [joins,rebuys]=await Promise.all([
       client.from('join_requests').select('id,requested_seat_no,requested_chips,allocated_chips,requested_at,profiles(display_name),tables(name)').in('status',['queued','funded']).order('requested_at'),
       client.from('rebuy_requests').select('id,amount,requested_at,profiles(display_name),tables(name)').eq('status','pending').order('requested_at')
     ]);
     if(joins.error||rebuys.error){adminStatus.textContent='申請取得エラー：'+(joins.error?.message||rebuys.error?.message);return;}
     const addRow=(title,detail,actions)=>{
-      const row=document.createElement('div');row.className='rule-row';
-      const heading=document.createElement('strong');heading.textContent=title;row.appendChild(heading);
-      const info=document.createElement('p');info.className='micro';info.textContent=detail;row.appendChild(info);
-      const controls=document.createElement('div');controls.className='auth-actions';actions(controls);row.appendChild(controls);adminList.appendChild(row);
+      for(const target of [adminList,adminQuickRequestsList]){
+        const row=document.createElement('div');row.className='rule-row';
+        const heading=document.createElement('strong');heading.textContent=title;row.appendChild(heading);
+        const info=document.createElement('p');info.className='micro';info.textContent=detail;row.appendChild(info);
+        const controls=document.createElement('div');controls.className='auth-actions';actions(controls);row.appendChild(controls);target.appendChild(row);
+      }
     };
     (joins.data||[]).forEach(request=>addRow('参加申請：'+(request.profiles?.display_name||'Player'),(request.tables?.name||'テーブル')+' / Seat '+request.requested_seat_no+' / '+(request.status==='funded'?'チップ配布済み':'承認待ち'),controls=>{
       if(request.status==='funded'){const done=document.createElement('span');done.className='micro';done.textContent='次のハンド開始時に着席予定';controls.appendChild(done);return;}
@@ -174,8 +176,27 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
         button.addEventListener('click',async()=>{const approvedAmount=Number(amountInput.value);if(accepted&&(!Number.isSafeInteger(approvedAmount)||approvedAmount<5000||approvedAmount>50000||approvedAmount%5000!==0)){adminStatus.textContent='リバイ承認額は5,000〜50,000の5,000刻みで入力してください。';return;}button.disabled=true;amountInput.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'decide_rebuy',requestId:request.id,accepted,approvedAmount:accepted?approvedAmount:null}});if(error||data?.error){adminStatus.textContent='処理できません：'+(data?.error||error?.message);button.disabled=false;amountInput.disabled=false;return;}await loadAdminRequests();await loadLobby();});controls.appendChild(button);}
     }));
     adminStatus.textContent='参加申請 '+(joins.data||[]).length+'件 / リバイ申請 '+(rebuys.data||[]).length+'件';
+    $('adminQuickStatus').textContent='参加 '+(joins.data||[]).length+'件 / リバイ '+(rebuys.data||[]).length+'件';
   };
   $('refreshRequestsBtn').addEventListener('click',loadAdminRequests);
+  $('adminQuickRefreshBtn').addEventListener('click',loadAdminRequests);
+  $('adminToolsToggleBtn').addEventListener('click',()=>{const body=$('adminToolsBody');body.hidden=!body.hidden;$('adminToolsToggleBtn').textContent=body.hidden?'管理者ツール':'管理者ツールを閉じる';});
+  let adminPeekVisible=false;
+  $('adminPeekToggleBtn').addEventListener('click',async()=>{
+    if(adminPeekVisible){adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();$('adminPeekToggleBtn').textContent='全カード確認を表示';return;}
+    if(!currentUser)return;
+    $('adminPeekToggleBtn').disabled=true;$('adminQuickStatus').textContent='カード情報を取得中…';
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_view_hand_cards',tableId:tableSelect.value||undefined}});
+    $('adminPeekToggleBtn').disabled=false;
+    if(error||data?.error){$('adminQuickStatus').textContent='カードを取得できません：'+(data?.error||error?.message);return;}
+    if(!data.hand){$('adminQuickStatus').textContent=data.message||'進行中のハンドはありません。';return;}
+    adminPeekVisible=true;$('adminQuickCards').hidden=false;$('adminQuickCards').replaceChildren();
+    const line=(label,cards)=>{const p=document.createElement('p');p.className='micro';p.textContent=label+'：'+(Array.isArray(cards)&&cards.length?cards.join('　'):'なし');$('adminQuickCards').appendChild(p);};
+    $('adminQuickStatus').textContent='HAND #'+data.hand.handNo+' / '+data.hand.status+' — 管理者専用表示';
+    line('公開済みコミュニティ',data.communityCards);line('未来のコミュニティ（フロップ・ターン・リバー）',data.futureCommunityCards);
+    (data.players||[]).forEach((p,i)=>line(p.displayName||('Player '+(i+1)),p.cards));
+    $('adminPeekToggleBtn').textContent='全カード確認を隠す';
+  });
   const loadSettings=async()=>{
     const {data,error}=await client.from('game_settings').select('small_blind,big_blind,rake_basis_points').eq('id',true).maybeSingle();
     if(error){$('blindStatus').textContent='設定取得エラー：'+error.message;return;}
@@ -212,7 +233,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const refresh=async(session)=>{
     currentUser=session?.user||null;
     if(session?.user){await loadLobby();subscribeTable();}
-    if(!session?.user){profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;return;}
+    if(!session?.user){profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();return;}
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
     if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
@@ -221,6 +242,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     adminCard.hidden=data?.role!=='admin';
     adminSettingsCard.hidden=data?.role!=='admin';
     adminTableCard.hidden=data?.role!=='admin';
+    $('adminQuickTools').hidden=data?.role!=='admin';
     if(data?.role==='admin'){await loadSettings();if(typeof loadAdminRequests==='function') await loadAdminRequests();}
   };
   signIn.addEventListener('click',async()=>{
