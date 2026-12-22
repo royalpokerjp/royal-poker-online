@@ -1,5 +1,5 @@
 import { assertEquals, assertThrows } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { evaluateBestHand, compareHands, applyBettingAction, buildSidePots, distributePotLayers } from "./poker_engine.ts";
+import { evaluateBestHand, compareHands, applyBettingAction, buildSidePots, distributePotLayers, uncalledRefunds } from "./poker_engine.ts";
 
 Deno.test("evaluates ace-high straight flush above quads",()=>{
   const sf=evaluateBestHand(["10♠","J♠","Q♠","K♠","A♠","2♦","3♣"]);
@@ -19,6 +19,11 @@ Deno.test("call is capped at remaining stack",()=>{
 Deno.test("side pots and split winners distribute odd chip by seat order",()=>{
   const layers=buildSidePots([{userId:"a",committed:100},{userId:"b",committed:200},{userId:"c",committed:200,folded:true}]);
   assertEquals(layers,[{amount:300,eligibleUserIds:["a","b"]},{amount:200,eligibleUserIds:["b"]}]);
-  const ranks={a:evaluateBestHand(["A♠","A♥","K♠","K♥","Q♠"]),b:evaluateBestHand(["A♦","A♣","K♦","K♣","J♦"])};
+  const ranks={a:evaluateBestHand(["A♠","A♥","K♠","K♥","Q♠"]),b:evaluateBestHand(["A♦","A♣","K♦","K♣","Q♦"])};
   assertEquals(distributePotLayers([{amount:101,eligibleUserIds:["a","b"]}],ranks,["a","b"]),{a:51,b:50});
+});
+
+Deno.test("returns unmatched top bet to its owner",()=>{
+  assertEquals(uncalledRefunds([{userId:"a",committed:100},{userId:"b",committed:250},{userId:"c",committed:100}]),{b:150});
+  assertEquals(buildSidePots([{userId:"a",committed:100},{userId:"b",committed:250},{userId:"c",committed:100}]),[{amount:300,eligibleUserIds:["a","b","c"]}]);
 });
