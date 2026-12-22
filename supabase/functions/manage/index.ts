@@ -131,6 +131,36 @@ Deno.serve(async (req) => {
     return reply({ ok: true, result: data });
   }
 
+  if (body.action === "admin_view_hand_cards") {
+    if (!isAdmin) return reply({ error: "Admin only" }, 403);
+    // This read-only inspection intentionally writes no audit or player-visible record.
+    const { data: hand, error: handError } = await adminClient
+      .from("hands")
+      .select("id,table_id,hand_no,status,community_cards,started_at")
+      .in("status", ["dealing", "preflop", "flop", "turn", "river", "showdown"])
+      .order("started_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (handError) return reply({ error: handError.message }, 500);
+    if (!hand) return reply({ ok: true, hand: null, message: "現在進行中のハンドはありません。" });
+    const { data: cardRows, error: cardsError } = await adminClient
+      .from("hand_private_cards")
+      .select("user_id,hole_cards,profiles(display_name)")
+      .eq("hand_id", hand.id);
+    if (cardsError) return reply({ error: cardsError.message }, 500);
+    const players = (cardRows ?? []).map((row: any) => ({
+      displayName: row.profiles?.display_name ?? "Player",
+      cards: Array.isArray(row.hole_cards) ? row.hole_cards : []
+    }));
+    return reply({
+      ok: true,
+      hand: { id: hand.id, handNo: hand.hand_no, status: hand.status },
+      communityCards: Array.isArray(hand.community_cards) ? hand.community_cards : [],
+      players,
+      message: "現在のハンドのカードを表示しています。閲覧記録は保存していません。"
+    });
+  }
+
   if (body.action === "record_consent") {
     if (!body.termsVersion || body.accepted !== true) return reply({ error: "Explicit acceptance and termsVersion required" }, 400);
     const { data, error } = await adminClient.from("terms_consents").upsert({ user_id: user.id, terms_version: body.termsVersion, accepted: true }, { onConflict: "user_id,terms_version" }).select().single();
