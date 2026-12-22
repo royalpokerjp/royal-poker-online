@@ -19,7 +19,7 @@
 <div class="admin-menu-actions"><button class="outline-btn" id="adminApplicationsBtn" type="button">申請管理 <small>申請者の許可</small></button><button class="outline-btn" id="adminSettingsBtn" type="button">設定 <small>レーキ・ブラインド変更</small></button><button class="outline-btn" id="adminGMBtn" type="button">GM <small>管理者専用・カード確認</small></button></div><div hidden id="adminToolsToggleBtn"></div>
 <div id="adminToolsBody" hidden>
 <p class="micro">管理者アカウント専用。</p>
-<div class="auth-actions"><button class="gold-btn" id="adminQuickRefreshBtn" type="button">申請一覧を更新</button><button class="outline-btn" id="adminPeekToggleBtn" type="button">カード確認を表示</button></div>
+<div class="auth-actions"><button class="gold-btn" id="adminQuickRefreshBtn" type="button">申請一覧を更新</button><button class="outline-btn gm-toggle" id="adminPeekToggleBtn" type="button" aria-pressed="false"><span class="gm-switch" aria-hidden="true"></span><span id="adminPeekToggleLabel">GM OFF</span></button></div>
 <p class="micro" id="adminQuickStatus" role="status">申請は閉じています。</p>
 <div id="adminQuickCards" hidden></div>
 <div id="adminQuickRequestsList"></div>
