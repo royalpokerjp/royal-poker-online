@@ -109,14 +109,13 @@ const $=id=>document.getElementById(id);let seconds=20,extensions=5,timerId=null
   const refresh=async(session)=>{
     currentUser=session?.user||null;
     if(session?.user){await loadLobby();subscribeTable();}
-    if(!session?.user){profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;return;}
+    if(!session?.user){profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;return;}
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
     if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
     profileLabel.textContent='ログイン中：'+(data?.display_name||session.user.email)+' / 権限：'+(data?.role||'未作成');
     setStatus('Supabaseにログインしています。');
     adminCard.hidden=data?.role!=='admin';
-    adminSettingsCard.hidden=data?.role!=='admin';
     adminSettingsCard.hidden=data?.role!=='admin';
     if(data?.role==='admin'){await loadSettings();if(typeof loadAdminRequests==='function') await loadAdminRequests();}
   };
