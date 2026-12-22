@@ -1,5 +1,5 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090909"><meta name="description" content="ROYAL POKER - Texas Hold'em"><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./styles.css"><title>ROYAL POKER</title></head><body>
-<header class="topbar"><button class="outline-btn table-back-btn" id="tableBackBtn" type="button" aria-label="戻る">‹</button><a class="brand" href="./"><span class="crown">♛</span><span>ROYAL <b>POKER</b></span></a><div class="top-actions"><button class="icon-btn" id="soundBtn" aria-label="効果音">♪</button><button class="icon-btn" id="profileMenuBtn" aria-label="プロフィール">♙</button></div></header>
+<header class="topbar"><button class="outline-btn table-back-btn" id="topMenu" type="button" aria-label="メニュー">☰</button><a class="brand" href="./"><span class="crown">♛</span><span>ROYAL <b>POKER</b></span></a><div class="top-actions"><button class="icon-btn" id="soundBtn" aria-label="効果音">♪</button><button class="icon-btn" id="profileMenuBtn" aria-label="プロフィール">♙</button></div></header>
 <main><section class="hero"><div class="eyebrow">PRIVATE TEXAS HOLD’EM</div><h1>ROYAL <em>POKER</em></h1><p>勝負を、気品あるテーブルで。</p></section>
 <section class="info-card" id="onlineLobby">
 <div class="eyebrow">ONLINE LOBBY</div><h2>オンラインテーブル</h2>
@@ -16,10 +16,10 @@
 <section class="game-layout"><div class="table-panel"><div class="table-meta"><span id="activeTableName">ROYAL TABLE 01</span><span>BLINDS <b id="blindDisplay">100 / 200</b></span><span id="playerCountDisplay">PLAYERS 0 / 9</span></div><div class="poker-table"><div class="felt-glow"></div><div class="pot-label">POT <strong id="pot">300</strong></div><div class="community" id="community"><span class="card back">♛</span><span class="card back">♛</span><span class="card back">♛</span><span class="card back">♛</span><span class="card back">♛</span></div>
 <div id="tableSeats" aria-live="polite"></div></div><div class="table-footer"><span id="handStatus">ハンド開始前</span><span class="table-live-pill">● ONLINE TABLE</span></div></div>
 <div class="table-menu"><button class="menu-trigger outline-btn" id="tableMenuBtn" type="button" aria-expanded="false" aria-controls="tableMenuPanel">☰ メニュー</button><div class="table-menu-panel" id="tableMenuPanel" hidden><button class="outline-btn danger-outline" id="leaveTableBtn" type="button">退席する</button><p class="micro" id="requestMessage" role="status"></p><div class="admin-quick-tools" id="adminQuickTools" hidden>
-<button class="outline-btn" id="adminToolsToggleBtn" type="button">申請</button>
+<div class="admin-menu-actions"><button class="outline-btn" id="adminApplicationsBtn" type="button">申請管理 <small>申請者の許可</small></button><button class="outline-btn" id="adminSettingsBtn" type="button">設定 <small>レーキ・ブラインド変更</small></button><button class="outline-btn" id="adminGMBtn" type="button">GM <small>管理者専用・カード確認</small></button></div><div hidden id="adminToolsToggleBtn"></div>
 <div id="adminToolsBody" hidden>
 <p class="micro">管理者アカウント専用。</p>
-<div class="auth-actions"><button class="gold-btn" id="adminQuickRefreshBtn" type="button">申請</button><button class="outline-btn" id="adminPeekToggleBtn" type="button">GM</button></div>
+<div class="auth-actions"><button class="gold-btn" id="adminQuickRefreshBtn" type="button">申請一覧を更新</button><button class="outline-btn" id="adminPeekToggleBtn" type="button">カード確認を表示</button></div>
 <p class="micro" id="adminQuickStatus" role="status">申請は閉じています。</p>
 <div id="adminQuickCards" hidden></div>
 <div id="adminQuickRequestsList"></div>
