@@ -89,9 +89,14 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(error||data?.error){toast('操作できません：'+(data?.error||error?.message));await renderLiveHand();return;}
     if($('raiseBox'))$('raiseBox').hidden=true;
     if(data.result?.street_complete){
-      const progressed=await client.functions.invoke('manage',{body:{action:'advance_street',tableId:tableSelect.value}});
-      if(progressed.error||progressed.data?.error){toast('ラウンド進行待機：'+(progressed.data?.error||progressed.error?.message));}
-      else if(progressed.data?.status==='showdown'){
+      let progressed;
+      for(let step=0;step<4;step++){
+        progressed=await client.functions.invoke('manage',{body:{action:'advance_street',tableId:tableSelect.value}});
+        if(progressed.error||progressed.data?.error)break;
+        if(progressed.data?.status==='showdown'||progressed.data?.betting?.next_actor)break;
+      }
+      if(progressed?.error||progressed?.data?.error){toast('ラウンド進行待機：'+(progressed.data?.error||progressed.error?.message));}
+      else if(progressed?.data?.status==='showdown'){
         const settled=await client.functions.invoke('manage',{body:{action:'settle_hand',handId:currentHand.id}});
         if(settled.error||settled.data?.error)toast('精算待機：'+(settled.data?.error||settled.error?.message));
         else toast('ショーダウン精算完了');
