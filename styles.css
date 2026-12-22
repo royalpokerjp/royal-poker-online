@@ -319,3 +319,39 @@ body[data-screen="table"] .gm-toggle.is-on .gm-switch:after{transform:translateX
   body[data-screen="table"] .raise-box { padding: 3px 7px; }
   body[data-screen="table"] .raise-presets button { min-height: 29px; }
 }
+
+
+/* Explicit three-screen app flow: login -> table selection -> gameplay */
+body[data-screen="login"] main,
+body[data-screen="lobby"] main,
+body[data-screen="table"] main { display:block; }
+body[data-screen="login"] .hero,
+body[data-screen="lobby"] .hero { display:none !important; }
+body[data-screen="login"] #authCard { display:block !important; }
+body[data-screen="login"] #onlineLobby,
+body[data-screen="login"] .game-layout,
+body[data-screen="login"] #gameBottomNav,
+body[data-screen="login"] .admin-card,
+body[data-screen="login"] .bottom-grid,
+body[data-screen="login"] footer { display:none !important; }
+body[data-screen="lobby"] #authCard,
+body[data-screen="lobby"] .game-layout,
+body[data-screen="lobby"] #gameBottomNav,
+body[data-screen="lobby"] .admin-card,
+body[data-screen="lobby"] .bottom-grid,
+body[data-screen="lobby"] footer { display:none !important; }
+body[data-screen="lobby"] #onlineLobby { display:block !important; }
+body[data-screen="lobby"] main { max-width:760px; padding:20px 14px 40px; }
+body[data-screen="table"] #authCard,
+body[data-screen="table"] #onlineLobby,
+body[data-screen="table"] .hero,
+body[data-screen="table"] .admin-card,
+body[data-screen="table"] .bottom-grid,
+body[data-screen="table"] footer { display:none !important; }
+body[data-screen="table"] .game-layout { display:grid !important; }
+body[data-screen="table"] #gameBottomNav { display:grid !important; }
+body:not([data-screen="table"]) #tableMenuPanel { display:none !important; }
+body[data-screen="login"] .topbar,
+body[data-screen="lobby"] .topbar { position:relative; }
+body[data-screen="login"] .topbar #topMenu,
+body[data-screen="lobby"] .topbar #topMenu { visibility:hidden; pointer-events:none; }
