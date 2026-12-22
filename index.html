@@ -11,6 +11,14 @@
 <div class="auth-actions"><button class="gold-btn" id="refreshRequestsBtn">申請を更新</button></div>
 <div id="adminRequestsStatus" class="micro">管理者ログイン後に申請を読み込みます。</div>
 <div id="adminRequestsList"></div>
+<div class="rule-row" style="display:block;margin-top:18px">
+  <strong>管理者専用：カード確認</strong>
+  <p class="micro">現在進行中のハンドについて、配布済みの全プレイヤー手札と公開済みコミュニティカードを確認します。閲覧記録は保存しません。</p>
+  <div class="auth-actions"><button class="gold-btn" id="adminViewCardsBtn">現在のハンドの全カードを確認</button></div>
+  <p class="micro" id="adminCardsStatus" role="status">管理者のみ利用できます。</p>
+  <div id="adminCardsResult"></div>
+  <div class="rule-row"><strong>先読み（未来のコミュニティカード）</strong><p class="micro">準備中：現在のデモ配札では未来のカードをサーバーに保持していないため、実際の先読みはまだ利用できません。サーバー配札エンジン実装後に有効化します。</p></div>
+</div>
 </section><section class="info-card auth-card" id="authCard">
 <div class="eyebrow">ROYAL ACCOUNT</div><h2>アカウント / ログイン</h2>
 <p class="muted">メールアドレスで登録・ログインします。パスワードはこの画面からSupabaseへ直接送信され、チャットには送られません。</p>
