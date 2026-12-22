@@ -93,7 +93,7 @@ export function buildSidePots(players: PlayerBet[]): PotLayer[] {
   const levels=[...new Set(players.map(p=>p.committed).filter(v=>v>0))].sort((a,b)=>a-b);
   const pots:PotLayer[]=[]; let previous=0;
   for(const level of levels){
-    const contributors=players.filter(p=>p.committed>=level);
+    const contributors=adjusted.filter(p=>p.committed>=level);
     const amount=(level-previous)*contributors.length;
     const eligibleUserIds=contributors.filter(p=>!p.folded).map(p=>p.userId);
     if(amount>0 && eligibleUserIds.length) pots.push({amount,eligibleUserIds});
