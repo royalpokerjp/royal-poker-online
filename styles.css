@@ -439,3 +439,15 @@ body[data-screen="table"] .admin-card.screen-panel-open {
  box-shadow:0 18px 60px #000e;
 }
 .admin-panel-close { float:right; min-height:34px; padding:6px 12px; }
+
+/* Canonical three-screen visibility rules: keep this block last. */
+body[data-screen="login"] #authCard{display:block!important}
+body[data-screen="login"] .hero{display:block!important}
+body[data-screen="login"] #onlineLobby,body[data-screen="login"] .game-layout,body[data-screen="login"] #gameBottomNav,body[data-screen="login"] .admin-card,body[data-screen="login"] .bottom-grid{display:none!important}
+body[data-screen="lobby"] #onlineLobby{display:block!important}
+body[data-screen="lobby"] .hero,body[data-screen="lobby"] #authCard,body[data-screen="lobby"] .game-layout,body[data-screen="lobby"] #gameBottomNav,body[data-screen="lobby"] .admin-card,body[data-screen="lobby"] .bottom-grid{display:none!important}
+body[data-screen="table"] .game-layout{display:flex!important;flex-direction:column!important}
+body[data-screen="table"] #gameBottomNav{display:grid!important}
+body[data-screen="table"] .hero,body[data-screen="table"] #authCard,body[data-screen="table"] #onlineLobby,body[data-screen="table"] .admin-card:not(.screen-panel-open),body[data-screen="table"] .bottom-grid{display:none!important}
+body:not([data-screen="table"]) #gameBottomNav{display:none!important}
+body:not([data-screen="table"]) #tableMenuPanel{display:none!important}
