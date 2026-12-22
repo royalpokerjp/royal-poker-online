@@ -42,7 +42,7 @@ begin
     where hand_id=p_hand_id and not folded and not all_in
     order by ((seat_no-b.dealer_seat+9)%9) limit 1;
   update public.hand_betting_state set street=next_status,current_bet=0,
-    min_raise=big_blind,actor_user_id=next_actor,updated_at=now()
+    min_raise=b.big_blind,actor_user_id=next_actor,updated_at=now()
     where hand_id=p_hand_id;
   update public.hands set status=next_status,
     community_cards=(select jsonb_agg(value order by ordinality)
