@@ -67,8 +67,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     updateTableTimerLabels(tablesCache.find(t=>t.id===id));
     const {data:hand}=await client.from('hands').select('id,hand_no,status,community_cards,pot,actor_user_id,deadline_at')
       .eq('table_id',id).in('status',['dealing','preflop','flop','turn','river','showdown']).is('ended_at',null).order('started_at',{ascending:false}).limit(1).maybeSingle();
-    if(!hand){currentHand=null;clearInterval(timerId);seconds=turnDuration===0?'∞':'—';updateTimer();setActions(false);$('handStatus').textContent='テーブル待機中';$('community').replaceChildren(...Array.from({length:5},()=>{const e=document.createElement('span');e.className='card back';e.textContent='♛';return e;}));return;}
+    if(!hand){currentHand=null;clearInterval(timerId);seconds=turnDuration===0?'∞':'—';updateTimer();setActions(false);$('handStatus').textContent='テーブル待機中';$('onlineReadyBtn').hidden=false;$('onlineReadyBtn').disabled=false;$('onlineReadyBtn').textContent='ハンドに参加する';$('community').replaceChildren(...Array.from({length:5},()=>{const e=document.createElement('span');e.className='card back';e.textContent='♛';return e;}));return;}
     currentHand=hand;
+    $('onlineReadyBtn').hidden=true;
     $('handStatus').textContent='HAND #'+hand.hand_no+' / '+hand.status.toUpperCase();
     $('pot').textContent=Number(hand.pot||0).toLocaleString();
     $('community').replaceChildren(...Array.from({length:5},(_,i)=>{
@@ -211,15 +212,19 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     await renderLiveHand();await loadSeats();
   };
   $('onlineReadyBtn').addEventListener('click',async()=>{
-    if(!currentUser){lobbyStatus.textContent='先にログインしてください。';return;}
-    if(!tableSelect.value){lobbyStatus.textContent='テーブルを選択してください。';return;}
+    const btn=$('onlineReadyBtn');
+    if(!currentUser){toast('先にログインしてください。');return;}
+    if(!tableSelect.value){toast('テーブルを選択してください。');return;}
+    btn.disabled=true;btn.textContent='参加準備中…';
     const {data,error}=await client.functions.invoke('manage',{body:{action:'player_ready',tableId:tableSelect.value}});
-    if(error||data?.error){lobbyStatus.textContent='参加できません：'+(data?.error||error?.message);return;}
-    lobbyStatus.textContent='参加準備完了：'+data.readyCount+'人。2人以上で自動的にハンドが始まります。';
+    if(error||data?.error){btn.disabled=false;btn.textContent='ハンドに参加する';toast('参加できません：'+(data?.error||error?.message));return;}
+    btn.textContent='参加準備完了：'+data.readyCount+'人';
     if(data.shouldStart){
       const started=await client.functions.invoke('manage',{body:{action:'start_hand',tableId:tableSelect.value}});
-      if(started.error||started.data?.error){lobbyStatus.textContent='自動開始待機中：'+(started.data?.error||started.error?.message);}
-      else {lobbyStatus.textContent=started.data.message;await renderLiveHand();}
+      if(started.error||started.data?.error){btn.disabled=false;btn.textContent='もう一度参加する';toast('自動開始待機中：'+(started.data?.error||started.error?.message));}
+      else {toast(started.data.message);await renderLiveHand();}
+    } else {
+      toast('参加準備完了。ほかのプレイヤーの準備を待っています。');
     }
   });
   const loadAdminRequests=async()=>{
