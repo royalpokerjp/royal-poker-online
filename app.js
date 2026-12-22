@@ -47,8 +47,9 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
     if(error||data?.error){status.textContent='確認できません：'+(data?.error||error?.message||'サーバーエラー');return;}
     status.textContent=data.message||'カード情報を取得しました。';
     if(!data.hand){return;}
-    const board=document.createElement('p');board.className='micro';board.textContent='コミュニティカード：'+(data.communityCards?.length?data.communityCards.join(' '):'まだ公開されていません');
-    result.appendChild(board);
+    const board=document.createElement('p');board.className='micro';board.textContent='公開済みコミュニティカード：'+(data.communityCards?.length?data.communityCards.join(' '):'まだありません');
+    const peek=document.createElement('p');peek.className='micro';peek.textContent='先読み・全5枚：'+(data.futureCommunityCards?.length?data.futureCommunityCards.join(' '):'サーバー配札情報なし');
+    result.append(board,peek);
     (data.players||[]).forEach(player=>{
       const row=document.createElement('p');row.className='micro';row.textContent=(player.displayName||'Player')+'：'+(player.cards?.length?player.cards.join(' '):'カードなし');result.appendChild(row);
     });
