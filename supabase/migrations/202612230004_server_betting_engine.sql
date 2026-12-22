@@ -89,7 +89,7 @@ begin
   end if;
   insert into public.hand_betting_state(hand_id,dealer_seat,small_blind,big_blind,current_bet,min_raise,actor_user_id)
     values(p_hand_id,dealer,sb,bb,bb,bb,first_actor);
-  update public.hands set actor_user_id=first_actor,pot=sb+bb,deadline_at=now()+interval '20 seconds' where id=p_hand_id;
+  update public.hands set actor_user_id=first_actor,pot=(select coalesce(sum(street_committed),0) from public.hand_player_state where hand_id=p_hand_id),deadline_at=now()+interval '20 seconds' where id=p_hand_id;
   return jsonb_build_object('ok',true,'dealer_seat',dealer,'small_blind',sb,'big_blind',bb,'actor_user_id',first_actor);
 end $$;
 
