@@ -131,33 +131,84 @@ Deno.serve(async (req) => {
     return reply({ ok: true, result: data });
   }
 
+  if (body.action === "start_hand") {
+    if (!isAdmin) return reply({ error: "Admin only" }, 403);
+    if (!body.tableId) return reply({ error: "tableId required" }, 400);
+    const { data: seats, error: seatsError } = await adminClient.from("table_seats")
+      .select("user_id,seat_no,stack").eq("table_id", body.tableId).gt("stack", 0).order("seat_no");
+    if (seatsError) return reply({ error: seatsError.message }, 500);
+    if (!seats || seats.length < 2) return reply({ error: "ハンド開始には2人以上の着席が必要です。" }, 400);
+    const { data: existing } = await adminClient.from("hands").select("id")
+      .eq("table_id", body.tableId).in("status", ["dealing","preflop","flop","turn","river","showdown"]).limit(1).maybeSingle();
+    if (existing) return reply({ error: "このテーブルでは既にハンドが進行中です。" }, 409);
+    const { data: latest } = await adminClient.from("hands").select("hand_no")
+      .eq("table_id", body.tableId).order("hand_no", { ascending: false }).limit(1).maybeSingle();
+    const ranks = ["A","K","Q","J","10","9","8","7","6","5","4","3","2"], suits = ["♠","♥","♦","♣"];
+    const deck = suits.flatMap(s => ranks.map(r => r + s));
+    for (let i = deck.length - 1; i > 0; i--) {
+      const random = new Uint32Array(1); crypto.getRandomValues(random);
+      const j = random[0] % (i + 1); [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    const privateCards = seats.map((seat: any) => ({ user_id: seat.user_id, hole_cards: [deck.pop(), deck.pop()] }));
+    const board = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
+    const { data: hand, error: handError } = await adminClient.from("hands").insert({
+      table_id: body.tableId, hand_no: Number(latest?.hand_no ?? 0) + 1, status: "preflop", community_cards: []
+    }).select("id,hand_no,status").single();
+    if (handError) return reply({ error: handError.message }, 500);
+    const { error: secretError } = await adminClient.from("hand_server_secrets").insert({ hand_id: hand.id, deck, board_cards: board });
+    if (secretError) { await adminClient.from("hands").delete().eq("id", hand.id); return reply({ error: secretError.message }, 500); }
+    const { error: privateError } = await adminClient.from("hand_private_cards").insert(privateCards.map((c: any) => ({ hand_id: hand.id, ...c })));
+    if (privateError) { await adminClient.from("hands").delete().eq("id", hand.id); return reply({ error: privateError.message }, 500); }
+    return reply({ ok: true, hand, players: privateCards.length, message: "サーバーでシャッフルして配札しました。" });
+  }
+
+  if (body.action === "advance_street") {
+    if (!isAdmin) return reply({ error: "Admin only" }, 403);
+    if (!body.tableId) return reply({ error: "tableId required" }, 400);
+    const { data: hand, error } = await adminClient.from("hands").select("id,status")
+      .eq("table_id", body.tableId).in("status", ["preflop","flop","turn","river"])
+      .order("started_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) return reply({ error: error.message }, 500);
+    if (!hand) return reply({ error: "進行中のハンドがありません。" }, 404);
+    const steps: Record<string, { status: string; count: number }> = {
+      preflop: { status: "flop", count: 3 }, flop: { status: "turn", count: 4 },
+      turn: { status: "river", count: 5 }, river: { status: "showdown", count: 5 }
+    };
+    const step = steps[hand.status];
+    const { data: secret, error: secretError } = await adminClient.from("hand_server_secrets")
+      .select("board_cards").eq("hand_id", hand.id).single();
+    if (secretError || !secret) return reply({ error: "非公開デッキ情報が見つかりません。" }, 500);
+    const visible = (secret.board_cards ?? []).slice(0, step.count);
+    const { error: updateError } = await adminClient.from("hands")
+      .update({ status: step.status, community_cards: visible }).eq("id", hand.id);
+    if (updateError) return reply({ error: updateError.message }, 500);
+    return reply({ ok: true, status: step.status, communityCards: visible });
+  }
+
   if (body.action === "admin_view_hand_cards") {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
-    // This read-only inspection intentionally writes no audit or player-visible record.
-    const { data: hand, error: handError } = await adminClient
-      .from("hands")
+    const { data: hand, error: handError } = await adminClient.from("hands")
       .select("id,table_id,hand_no,status,community_cards,started_at")
-      .in("status", ["dealing", "preflop", "flop", "turn", "river", "showdown"])
-      .order("started_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .in("status", ["dealing","preflop","flop","turn","river","showdown"])
+      .order("started_at", { ascending: false }).limit(1).maybeSingle();
     if (handError) return reply({ error: handError.message }, 500);
     if (!hand) return reply({ ok: true, hand: null, message: "現在進行中のハンドはありません。" });
-    const { data: cardRows, error: cardsError } = await adminClient
-      .from("hand_private_cards")
-      .select("user_id,hole_cards,profiles(display_name)")
-      .eq("hand_id", hand.id);
+    const { data: cardRows, error: cardsError } = await adminClient.from("hand_private_cards")
+      .select("user_id,hole_cards,profiles(display_name)").eq("hand_id", hand.id);
     if (cardsError) return reply({ error: cardsError.message }, 500);
+    const { data: secret, error: secretError } = await adminClient.from("hand_server_secrets")
+      .select("board_cards").eq("hand_id", hand.id).maybeSingle();
+    if (secretError) return reply({ error: secretError.message }, 500);
     const players = (cardRows ?? []).map((row: any) => ({
       displayName: row.profiles?.display_name ?? "Player",
       cards: Array.isArray(row.hole_cards) ? row.hole_cards : []
     }));
     return reply({
-      ok: true,
-      hand: { id: hand.id, handNo: hand.hand_no, status: hand.status },
+      ok: true, hand: { id: hand.id, handNo: hand.hand_no, status: hand.status },
       communityCards: Array.isArray(hand.community_cards) ? hand.community_cards : [],
+      futureCommunityCards: Array.isArray(secret?.board_cards) ? secret.board_cards : [],
       players,
-      message: "現在のハンドのカードを表示しています。閲覧記録は保存していません。"
+      message: "管理者専用の全カード・先読みを表示しています。閲覧記録は保存していません。"
     });
   }
 
