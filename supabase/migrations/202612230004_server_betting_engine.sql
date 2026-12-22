@@ -81,12 +81,14 @@ begin
     update public.hand_player_state set street_committed=posted,total_committed=posted,all_in=(seat_stack-posted=0)
       where hand_id=p_hand_id and user_id=p.user_id;
   end loop;
-  if n=2 then
-    first_actor:=sb_user;
-  else
-    select user_id into first_actor from public.hand_player_state where hand_id=p_hand_id
-      and user_id not in (sb_user,bb_user) and not all_in order by ((seat_no-dealer+9)%9) limit 1;
-    if first_actor is null then first_actor:=bb_user; end if;
+  -- First actor is the first player with chips who is clockwise after the big blind.
+  -- This also handles a short-stacked blind being all-in.
+  select user_id into first_actor from public.hand_player_state
+    where hand_id=p_hand_id and not folded and not all_in
+    order by ((seat_no-(select seat_no from public.hand_player_state
+      where hand_id=p_hand_id and user_id=bb_user)+9)%9) limit 1;
+  if first_actor is null then
+    raise exception 'No player can act after blind posting';
   end if;
   insert into public.hand_betting_state(hand_id,dealer_seat,small_blind,big_blind,current_bet,min_raise,actor_user_id)
     values(p_hand_id,dealer,sb,bb,(select street_committed from public.hand_player_state where hand_id=p_hand_id and user_id=bb_user),bb,first_actor);
