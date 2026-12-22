@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     if (!body.requestId) return reply({ error: "requestId required" }, 400);
     const amount = Number(body.chips);
-    if (!Number.isSafeInteger(amount) || amount < 1000 || amount > 1000000) return reply({ error: "チップは1,000〜1,000,000で指定してください。" }, 400);
+    if (!Number.isSafeInteger(amount) || amount < 5000 || amount > 50000 || amount % 5000 !== 0) return reply({ error: "管理者の付与額は5,000〜50,000の5,000刻みで指定してください。" }, 400);
     const { data, error } = await adminClient.rpc("admin_fund_queued_seat", {
       p_request_id: body.requestId, p_admin_id: user.id, p_amount: amount
     });
