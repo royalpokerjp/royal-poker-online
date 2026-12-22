@@ -40,6 +40,19 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
     });
   };
   $('refreshRequestsBtn').addEventListener('click',loadAdminRequests);
+  $('adminViewCardsBtn').addEventListener('click',async()=>{
+    const status=$('adminCardsStatus'),result=$('adminCardsResult');
+    status.textContent='カード情報を取得中…';result.replaceChildren();
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_view_hand_cards'}});
+    if(error||data?.error){status.textContent='確認できません：'+(data?.error||error?.message||'サーバーエラー');return;}
+    status.textContent=data.message||'カード情報を取得しました。';
+    if(!data.hand){return;}
+    const board=document.createElement('p');board.className='micro';board.textContent='コミュニティカード：'+(data.communityCards?.length?data.communityCards.join(' '):'まだ公開されていません');
+    result.appendChild(board);
+    (data.players||[]).forEach(player=>{
+      const row=document.createElement('p');row.className='micro';row.textContent=(player.displayName||'Player')+'：'+(player.cards?.length?player.cards.join(' '):'カードなし');result.appendChild(row);
+    });
+  });
 
   const refresh=async(session)=>{
     if(!session?.user){profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;return;}
