@@ -60,7 +60,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       if(c){e.className='card'+(/[♥♦]/.test(c)?' red':'');e.textContent=c;}else e.textContent='♛';return e;
     }));
     const {data:mine}=await client.from('hand_private_cards').select('hole_cards').eq('hand_id',hand.id).eq('user_id',currentUser?.id||'').maybeSingle();
-    $('yourCards').replaceChildren(...Array.from({length:2},(_,i)=>{
+    const yourCards=$('yourCards');
+    if(yourCards)yourCards.replaceChildren(...Array.from({length:2},(_,i)=>{
       const e=document.createElement('span');const c=mine?.hole_cards?.[i];
       e.className=c?'card'+(/[♥♦]/.test(c)?' red':''):'card back';e.textContent=c||'♛';return e;
     }));
@@ -71,7 +72,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const {data:state}=await client.from('hand_player_state').select('street_committed,extensions_used').eq('hand_id',hand.id).eq('user_id',currentUser.id).maybeSingle();
     const {data:betting}=await client.from('hand_betting_state').select('current_bet,min_raise').eq('hand_id',hand.id).maybeSingle();
     const {data:mySeat}=await client.from('table_seats').select('stack').eq('table_id',id).eq('user_id',currentUser.id).maybeSingle();
-    if(mySeat)$('yourStack').textContent=Number(mySeat.stack).toLocaleString();
+    if(mySeat&&$('yourStack'))$('yourStack').textContent=Number(mySeat.stack).toLocaleString();
     if(myTurn){
       extensions=Math.max(0,5-Number(state?.extensions_used||0));updateTimer();
       $('extendBtn').hidden=turnDuration===0||extensionDuration===0;
@@ -125,6 +126,20 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const saveTableOnlineState=async(isOpen)=>{const table=tablesCache.find(t=>t.id===adminTableSelect.value);if(!table){$('adminTableSettingsStatus').textContent='対象テーブルを選択してください。';return;}const turnSeconds=Number($('adminTurnSecondsSelect').value),extensionSeconds=Number($('adminExtensionSecondsSelect').value);const btn=isOpen?$('adminOpenTableBtn'):$('adminCloseTableBtn');btn.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'set_table_open',tableId:table.id,isOpen,turnSeconds,extensionSeconds,maxEntryChips:Number(table.max_entry_chips??50000),maxRebuyChips:Number(table.max_rebuy_chips??50000)}});btn.disabled=false;if(error||data?.error){$('adminTableSettingsStatus').textContent='保存できません：'+(data?.error||error?.message);return;}await loadLobby();$('adminTableSettingsStatus').textContent=table.name+'を'+(isOpen?'オンライン':'オフライン')+'にしました。持ち時間 '+(turnSeconds===0?'無制限':turnSeconds+'秒')+' / 延長 '+(extensionSeconds===-1?'無制限':extensionSeconds+'秒');};
   $('adminOpenTableBtn').addEventListener('click',()=>saveTableOnlineState(true));
   $('adminCloseTableBtn').addEventListener('click',()=>saveTableOnlineState(false));
+  $('leaveTableBtn').addEventListener('click',async()=>{
+    if(!currentUser){lobbyStatus.textContent='退席するにはログインしてください。';return;}
+    if(!tableSelect.value){lobbyStatus.textContent='テーブルを選択してください。';return;}
+    if(currentHand && ['dealing','preflop','flop','turn','river','showdown'].includes(currentHand.status)){
+      lobbyStatus.textContent='ハンド進行中は退席できません。ハンド終了後にもう一度お試しください。';return;
+    }
+    if(!window.confirm('このテーブルから退席しますか？退席時のチップ数は記録され、テーブルから取り除かれます。'))return;
+    const btn=$('leaveTableBtn');btn.disabled=true;
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'leave_table',tableId:tableSelect.value}});
+    btn.disabled=false;
+    if(error||data?.error){lobbyStatus.textContent='退席できません：'+(data?.error||error?.message);return;}
+    lobbyStatus.textContent='退席しました。退席時チップ数を記録しました。';
+    await loadSeats();
+  });
   $('rebuyBtn').addEventListener('click',async()=>{
     if(!currentUser){$('requestMessage').textContent='先にログインしてください。';return;}
     if(!tableSelect.value){$('requestMessage').textContent='リバイするテーブルを選択してください。';return;}
