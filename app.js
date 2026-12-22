@@ -21,7 +21,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const client=window.supabase.createClient(window.ROYAL_POKER_SUPABASE_URL,window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY);
   window.royalPokerClient=client;
   const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
-  let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null;
+  let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, hasTermsConsent=false;\n  const TERMS_VERSION='2026-12-23-v1';\n  const termsPanel=$('termsConsentPanel'), termsCheckbox=$('termsConsentCheckbox');\n  const showTermsPanel=()=>{termsPanel.hidden=false;termsPanel.scrollIntoView({behavior:'smooth',block:'center'});};\n  const recordTermsConsent=async()=>{if(!termsCheckbox.checked){setStatus('規約全文を確認し、同意欄にチェックしてください。');return false;}const {data,error}=await client.functions.invoke('manage',{body:{action:'record_consent',termsVersion:TERMS_VERSION,accepted:true}});if(error||data?.error){setStatus('同意を保存できません：'+(data?.error||error?.message));return false;}hasTermsConsent=true;termsPanel.hidden=true;setStatus('規約への同意を保存しました。ROYAL POKERをご利用いただけます。');return true;};\n  $('acceptTermsBtn').addEventListener('click',recordTermsConsent);
   const tableSelect=$('onlineTableSelect'), seatList=$('onlineSeatList'), lobbyStatus=$('onlineLobbyStatus'), adminTableSelect=$('adminTableSelect'), adminQuickRequestsList=$('adminQuickRequestsList');
   const syncAdminTableForm=()=>{const t=tablesCache.find(x=>x.id===adminTableSelect.value);if(!t)return;$('adminTurnSecondsSelect').value=String(t.turn_seconds??20);$('adminExtensionSecondsSelect').value=String(t.extension_seconds??20);$('adminTableSettingsStatus').textContent=t.name+'：'+(t.is_open?'オンライン':'オフライン')+' / 持ち時間 '+(Number(t.turn_seconds)===0?'無制限':t.turn_seconds+'秒')+' / 延長 '+(Number(t.extension_seconds)===-1?'無制限':t.extension_seconds+'秒');};
   const updateTableTimerLabels=(t)=>{if(!t)return;turnDuration=Number(t.turn_seconds??20);extensionDuration=Number(t.extension_seconds??20);$('rulesTurnTime').textContent=turnDuration===0?'無制限':turnDuration+'秒';$('rulesExtensionTime').textContent=extensionDuration===-1?'無制限（そのターンの時間制限解除）':extensionDuration===0?'0秒（延長なし）':extensionDuration+'秒（最大5回）';$('timer').textContent=turnDuration===0?'∞':String(turnDuration);$('extendBtn').textContent=extensionDuration===-1?'無制限延長':extensionDuration===0?'延長なし':'+'+extensionDuration+'秒 延長';};
@@ -242,12 +242,19 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const refresh=async(session)=>{
     currentUser=session?.user||null;
     if(session?.user){await loadLobby();subscribeTable();}
-    if(!session?.user){profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();return;}
+    if(!session?.user){hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();return;}
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
     if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
     profileLabel.textContent='ログイン中：'+(data?.display_name||session.user.email)+' / 権限：'+(data?.role||'未作成');
-    setStatus('Supabaseにログインしています。');
+    const {data:consent}=await client.from('terms_consents').select('id').eq('user_id',session.user.id).eq('terms_version',TERMS_VERSION).eq('accepted',true).maybeSingle();
+    hasTermsConsent=!!consent;
+    if(!hasTermsConsent && session.user.user_metadata?.royal_terms_version===TERMS_VERSION && session.user.user_metadata?.royal_terms_accepted===true){
+      const saved=await client.functions.invoke('manage',{body:{action:'record_consent',termsVersion:TERMS_VERSION,accepted:true}});
+      hasTermsConsent=!saved.error&&!saved.data?.error;
+    }
+    if(hasTermsConsent){termsPanel.hidden=true;setStatus('Supabaseにログインしています。');}
+    else {showTermsPanel();setStatus('本サービスの利用開始前に、初回利用規約への同意が必要です。');}
     adminCard.hidden=data?.role!=='admin';
     adminSettingsCard.hidden=data?.role!=='admin';
     adminTableCard.hidden=data?.role!=='admin';
@@ -265,13 +272,15 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   });
   signUp.addEventListener('click',async()=>{
     const email=$('authEmail').value.trim(),password=$('authPassword').value,display_name=$('authDisplayName').value.trim()||'Player';
+    if(termsPanel.hidden){showTermsPanel();setStatus('登録前に規約全文を確認し、同意欄にチェックしてください。');return;}
+    if(!termsCheckbox.checked){setStatus('規約全文を確認し、同意欄にチェックしてください。');return;}
     if(!email||password.length<8){setStatus('メールアドレスと8文字以上のパスワードを入力してください。');return;}
     signUp.disabled=true;setStatus('アカウント作成中…');
-    const {data,error}=await client.auth.signUp({email,password,options:{data:{display_name}}});
+    const {data,error}=await client.auth.signUp({email,password,options:{data:{display_name,royal_terms_version:TERMS_VERSION,royal_terms_accepted:true}}});
     signUp.disabled=false;
     if(error){setStatus('登録できません：'+error.message);return;}
-    if(!data.session){setStatus('確認メールを送信しました。メール内のリンクで認証してからログインしてください。');return;}
-    await refresh(data.session);
+    if(!data.session){setStatus('確認メールを送信しました。メール認証後にログインすると、今回の同意が保存されます。');return;}
+    const saved=await recordTermsConsent();if(saved)await refresh(data.session);
   });
   signOut.addEventListener('click',async()=>{const {error}=await client.auth.signOut();if(error){setStatus('ログアウトできません：'+error.message);return;}profileLabel.textContent='未ログイン';setStatus('ログアウトしました。');});
   const {data:{session}}=await client.auth.getSession();await refresh(session);
