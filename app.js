@@ -164,8 +164,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const loadAdminRequests=async()=>{
     adminList.replaceChildren();adminQuickRequestsList.replaceChildren();adminStatus.textContent='申請を読み込み中…';$('adminQuickStatus').textContent='申請を読み込み中…';
     const [joins,rebuys]=await Promise.all([
-      client.from('join_requests').select('id,requested_seat_no,requested_chips,allocated_chips,requested_at,profiles(display_name),tables(name)').in('status',['queued','funded']).order('requested_at'),
-      client.from('rebuy_requests').select('id,amount,requested_at,profiles(display_name),tables(name)').eq('status','pending').order('requested_at')
+      client.from('join_requests').select('id,requested_seat_no,requested_chips,allocated_chips,requested_at,profiles!join_requests_user_id_fkey(display_name),tables(name)').in('status',['queued','funded']).order('requested_at'),
+      client.from('rebuy_requests').select('id,amount,requested_at,profiles!rebuy_requests_user_id_fkey(display_name),tables(name)').eq('status','pending').order('requested_at')
     ]);
     if(joins.error||rebuys.error){adminStatus.textContent='申請取得エラー：'+(joins.error?.message||rebuys.error?.message);return;}
     const addRow=(title,detail,actions)=>{
