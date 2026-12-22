@@ -21,7 +21,7 @@ document.querySelectorAll('[data-game-tab]').forEach(b=>b.addEventListener('clic
  else if(tab==='info'){toast('ブラインド・参加人数・ハンド情報を表示しています');}
  else if(tab==='history'){toast('スタック履歴は準備中です');}
 }));
-if($('tableBackBtn'))$('tableBackBtn').addEventListener('click',()=>toast('退席はメニューから行ってください'));
+
 if($('profileMenuBtn'))$('profileMenuBtn').addEventListener('click',()=>{$('tableMenuPanel').hidden=false;$('topMenu').setAttribute('aria-expanded','true');});
 
 if($('extendBtn'))$('extendBtn').addEventListener('click',async()=>{if(!window.royalPokerExtendTurn){toast('ログインしてテーブルに参加してください');return}await window.royalPokerExtendTurn()});
