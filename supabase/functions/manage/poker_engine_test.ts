@@ -1,4 +1,4 @@
-import { assertEquals, assertThrows } from "https://deno.land/std@0.224.0/assert/mod.ts";
+const assertEquals = (actual: unknown, expected: unknown) => { if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error("assertEquals failed: " + JSON.stringify({actual, expected})); };\nconst assertThrows = (fn: () => unknown) => { let threw=false; try { fn(); } catch { threw=true; } if (!threw) throw new Error("Expected function to throw"); };
 import { evaluateBestHand, compareHands, applyBettingAction, buildSidePots, distributePotLayers, uncalledRefunds } from "./poker_engine.ts";
 
 Deno.test("evaluates ace-high straight flush above quads",()=>{
