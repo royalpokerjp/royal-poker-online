@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: ["**"]
 
 jobs:
   validate:
@@ -14,7 +14,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
       - name: Check JavaScript syntax
         run: node --check app.js
       - name: Check HTML and JavaScript wiring
         run: node scripts/check-web.mjs
+      - name: Test poker engine
+        run: deno test --allow-read supabase/functions/manage/poker_engine_test.ts
+      - name: Type-check poker engine
+        run: deno check supabase/functions/manage/poker_engine.ts supabase/functions/manage/poker_engine_test.ts
