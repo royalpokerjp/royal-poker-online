@@ -58,6 +58,16 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     tablesCache.filter(t=>t.is_open).forEach(t=>{const o=document.createElement('option');o.value=t.id;o.textContent=t.name+'（上限 '+Number(t.max_entry_chips).toLocaleString()+'）';tableSelect.appendChild(o);});
     if(previous&&[...tableSelect.options].some(o=>o.value===previous))tableSelect.value=previous;
     if(!tableSelect.options.length){const o=document.createElement('option');o.value='';o.textContent='現在オープン中のテーブルはありません';tableSelect.appendChild(o);}
+    // Reopen the table the signed-in player is already seated at, not merely the first open table.
+    if(currentUser){
+      const {data:mySeats}=await client.from('table_seats').select('table_id').eq('user_id',currentUser.id).limit(1);
+      const seatedTableId=mySeats?.[0]?.table_id;
+      if(seatedTableId){
+        const seatedTable=tablesCache.find(t=>t.id===seatedTableId);
+        if(seatedTable&&!([...tableSelect.options].some(o=>o.value===seatedTableId))){const o=document.createElement('option');o.value=seatedTableId;o.textContent=seatedTable.name+'（着席中）';tableSelect.appendChild(o);}
+        if([...tableSelect.options].some(o=>o.value===seatedTableId))tableSelect.value=seatedTableId;
+      }
+    }
     const selected=tablesCache.find(t=>t.id===tableSelect.value);
     if(selected){updateTableTimerLabels(selected);$('onlineJoinAmount').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_entry_chips));$('rebuyAmount').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_rebuy_chips));$('onlineSeatSelect').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_players));}
     await loadSeats();
