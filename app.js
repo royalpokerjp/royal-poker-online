@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);let seconds=20,extensions=5,timerId=null,active=false,stack=10000,pot=0,turnDuration=20,extensionDuration=20;
 function toast(t){const el=$('toast');if(!el)return;el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
 function setActions(on){['foldBtn','checkBtn','callBtn','raiseBtn','allinBtn','extendBtn'].forEach(id=>{const e=$(id);if(e)e.disabled=!on});}
-function updateTimer(){if($('timer'))$('timer').textContent=seconds===Infinity?'∞':seconds;if($('timerBar'))$('timerBar').style.width=seconds===Infinity?'100%':typeof seconds==='number'?Math.max(0,Math.min(100,seconds/Math.max(1,turnDuration)*100))+'%':'0%';if($('extensionCount'))$('extensionCount').textContent=extensions}
+function updateTimer(){if($('timer'))$('timer').textContent=seconds===Infinity?'∞':seconds;if($('timerInline'))$('timerInline').textContent=seconds===Infinity?'∞':seconds;if($('timerBar'))$('timerBar').style.width=seconds===Infinity?'100%':typeof seconds==='number'?Math.max(0,Math.min(100,seconds/Math.max(1,turnDuration)*100))+'%':'0%';if($('extensionCount'))$('extensionCount').textContent=extensions}
 function startTimer(deadline){clearInterval(timerId);const tick=()=>{seconds=Math.max(0,Math.ceil((new Date(deadline).getTime()-Date.now())/1000));updateTimer();if(seconds<=0){clearInterval(timerId);setActions(false);if($('turnState'))$('turnState').textContent='TIME OUT';if(window.royalTimeoutTurn)window.royalTimeoutTurn();}};tick();timerId=setInterval(tick,500)}
 async function submitServerAction(action,amount=0){if(!window.royalPokerSubmitAction){toast('ログインしてテーブルに参加してください');return}await window.royalPokerSubmitAction(action,amount)}
 if($('foldBtn'))$('foldBtn').addEventListener('click',()=>submitServerAction('fold'));
@@ -105,6 +105,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const {data,error}=await client.from('table_seats').select('seat_no,user_id,stack,profiles(display_name)').eq('table_id',id).order('seat_no');
     if(error){lobbyStatus.textContent='着席状況取得エラー：'+error.message;return;}
     const occupied=new Map((data||[]).map(s=>[Number(s.seat_no),s]));
+    if($('playerCountDisplay'))$('playerCountDisplay').textContent='PLAYERS '+(data||[]).length+' / 9';
     const tableSeats=$('tableSeats');
     if(tableSeats){
       tableSeats.replaceChildren();
