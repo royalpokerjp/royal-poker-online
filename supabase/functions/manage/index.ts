@@ -36,29 +36,9 @@ Deno.serve(async (req) => {
 
 
   if (body.action === "admin_get_requests") {
-    if (!isAdmin) return reply({ error: "Admin only" }, 403);
-    const { data: joins, error: joinError } = await adminClient.from("join_requests")
-      .select("id,user_id,table_id,requested_seat_no,requested_chips,allocated_chips,requested_at,status")
-      .in("status", ["queued", "funded"]).order("requested_at");
-    if (joinError) return reply({ error: joinError.message }, 500);
-    const { data: rebuys, error: rebuyError } = await adminClient.from("rebuy_requests")
-      .select("id,user_id,table_id,amount,requested_at,status")
-      .eq("status", "pending").order("requested_at");
-    if (rebuyError) return reply({ error: rebuyError.message }, 500);
-    const userIds = [...new Set([...(joins ?? []), ...(rebuys ?? [])].map((x: any) => x.user_id))];
-    const tableIds = [...new Set([...(joins ?? []), ...(rebuys ?? [])].map((x: any) => x.table_id))];
-    const [{ data: profiles, error: profilesError }, { data: tables, error: tablesError }] = await Promise.all([
-      userIds.length ? adminClient.from("profiles").select("id,display_name").in("id", userIds) : Promise.resolve({ data: [], error: null } as any),
-      tableIds.length ? adminClient.from("tables").select("id,name").in("id", tableIds) : Promise.resolve({ data: [], error: null } as any)
-    ]);
-    if (profilesError || tablesError) return reply({ error: profilesError?.message || tablesError?.message }, 500);
-    const profileMap = new Map((profiles ?? []).map((p: any) => [p.id, p.display_name]));
-    const tableMap = new Map((tables ?? []).map((t: any) => [t.id, t.name]));
-    return reply({
-      ok: true,
-      joins: (joins ?? []).map((x: any) => ({ ...x, profiles: { display_name: profileMap.get(x.user_id) ?? "Player" }, tables: { name: tableMap.get(x.table_id) ?? "テーブル" } })),
-      rebuys: (rebuys ?? []).map((x: any) => ({ ...x, profiles: { display_name: profileMap.get(x.user_id) ?? "Player" }, tables: { name: tableMap.get(x.table_id) ?? "テーブル" } }))
-    });
+    const { data, error } = await userClient.rpc("admin_get_requests");
+    if (error) return reply({ error: error.message, code: error.code ?? null }, error.code === "42501" ? 403 : 500);
+    return reply(data);
   }
 
   if (body.action === "create_invitation") {
