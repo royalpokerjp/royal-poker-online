@@ -25,8 +25,26 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
     if(selected){$('onlineJoinAmount').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_entry_chips));$('onlineSeatSelect').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_players));}
     await loadSeats();
   };
+  const renderLiveHand=async()=>{
+    const id=tableSelect.value;if(!id)return;
+    const {data:hand}=await client.from('hands').select('id,hand_no,status,community_cards,pot,actor_user_id,deadline_at')
+      .eq('table_id',id).in('status',['dealing','preflop','flop','turn','river','showdown']).order('started_at',{ascending:false}).limit(1).maybeSingle();
+    if(!hand){$('handStatus').textContent='テーブル待機中';$('community').replaceChildren(...Array.from({length:5},()=>{const e=document.createElement('span');e.className='card back';e.textContent='♛';return e;}));return;}
+    $('handStatus').textContent='HAND #'+hand.hand_no+' / '+hand.status.toUpperCase();
+    $('pot').textContent=Number(hand.pot||0).toLocaleString();
+    $('community').replaceChildren(...Array.from({length:5},(_,i)=>{
+      const e=document.createElement('span');e.className='card back';const c=hand.community_cards?.[i];
+      if(c){e.className='card'+(/[♥♦]/.test(c)?' red':'');e.textContent=c;}else e.textContent='♛';return e;
+    }));
+    const {data:mine}=await client.from('hand_private_cards').select('hole_cards').eq('hand_id',hand.id).eq('user_id',currentUser?.id||'').maybeSingle();
+    $('yourCards').replaceChildren(...Array.from({length:2},(_,i)=>{
+      const e=document.createElement('span');const c=mine?.hole_cards?.[i];
+      e.className=c?'card'+(/[♥♦]/.test(c)?' red':''):'card back';e.textContent=c||'♛';return e;
+    }));
+    $('turnState').textContent=hand.actor_user_id===currentUser?.id?'YOUR TURN':'WAITING';
+  };
   const loadSeats=async()=>{
-    const id=tableSelect.value;seatList.replaceChildren();if(!id)return;
+    const id=tableSelect.value;seatList.replaceChildren();if(!id)return;await renderLiveHand();
     const {data,error}=await client.from('table_seats').select('seat_no,stack,profiles(display_name)').eq('table_id',id).order('seat_no');
     if(error){lobbyStatus.textContent='着席状況取得エラー：'+error.message;return;}
     (data||[]).forEach(s=>{const p=document.createElement('p');p.className='micro';p.textContent='Seat '+s.seat_no+'：'+(s.profiles?.display_name||'Player')+' / '+Number(s.stack).toLocaleString()+' chips';seatList.appendChild(p);});
@@ -38,7 +56,7 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
     if(!tableSelect.value)return;
     realtimeChannel=client.channel('royal-table-'+tableSelect.value)
       .on('postgres_changes',{event:'*',schema:'public',table:'table_seats',filter:'table_id=eq.'+tableSelect.value},loadSeats)
-      .on('postgres_changes',{event:'*',schema:'public',table:'hands',filter:'table_id=eq.'+tableSelect.value},loadSeats)
+       .on('postgres_changes',{event:'*',schema:'public',table:'hands',filter:'table_id=eq.'+tableSelect.value},()=>{loadSeats();renderLiveHand();})
       .subscribe();
   };
   $('onlineRefreshBtn').addEventListener('click',loadLobby);
