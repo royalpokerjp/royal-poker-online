@@ -14,3 +14,5 @@
 .gold-btn{background:linear-gradient(120deg,#8e6828,#f0d894 55%,#b58a3a);box-shadow:0 3px 12px #c8a65a22}
 .action-btn.raise{background:linear-gradient(120deg,#8e6828,#e6c878);color:#17120a;border-color:#e6c878}
 @media(max-width:800px){.poker-table{border-width:7px;min-height:380px}.table-panel{padding:10px}.community .card{width:30px;height:44px;font-size:16px}.seat{min-width:62px}.seat .avatar{width:28px;height:28px}}
+
+.admin-quick-tools{margin:14px 0;padding:12px;border:1px solid #8d6c32;border-radius:10px;background:#100e0a}.admin-quick-tools>button{width:100%}#adminToolsBody{margin-top:12px}.admin-quick-tools .rule-row{display:block}.admin-quick-tools input{max-width:100%;background:#090909;border:1px solid #655331;border-radius:7px;color:#f5f1e7;padding:9px}.admin-quick-tools #adminQuickRequestsList{max-height:360px;overflow:auto}.admin-quick-tools #adminQuickCards{padding:10px;border:1px solid #554323;border-radius:8px;margin-top:10px;max-height:220px;overflow:auto}
