@@ -1,6 +1,18 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090909"><meta name="description" content="ROYAL POKER - Texas Hold'em"><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./styles.css"><title>ROYAL POKER</title></head><body>
 <header class="topbar"><a class="brand" href="./"><span class="crown">♛</span><span>ROYAL <b>POKER</b></span></a><div class="top-actions"><span class="connection"><i></i> DEMO MODE</span><button class="icon-btn" id="soundBtn" aria-label="効果音">♪</button></div></header>
 <main><section class="hero"><div class="eyebrow">PRIVATE TEXAS HOLD’EM</div><h1>ROYAL <em>POKER</em></h1><p>勝負を、気品あるテーブルで。</p></section>
+<section class="info-card" id="onlineLobby">
+<div class="eyebrow">ONLINE LOBBY</div><h2>オンラインテーブル</h2>
+<p class="muted">ログイン後、管理者がオープンしたテーブルに参加申請できます。着席状況はリアルタイムで同期されます。</p>
+<div class="auth-grid">
+<label>テーブル<select id="onlineTableSelect"><option value="">テーブルを読み込み中…</option></select></label>
+<label>希望シート<select id="onlineSeatSelect"><option value="1">Seat 1</option><option value="2">Seat 2</option><option value="3">Seat 3</option><option value="4">Seat 4</option><option value="5">Seat 5</option><option value="6">Seat 6</option><option value="7">Seat 7</option><option value="8">Seat 8</option><option value="9">Seat 9</option></select></label>
+<label>参加チップ<select id="onlineJoinAmount"><option>5000</option><option>10000</option><option>15000</option><option>20000</option><option>25000</option><option>30000</option><option>35000</option><option>40000</option><option>45000</option><option>50000</option></select></label>
+</div>
+<div class="auth-actions"><button class="gold-btn" id="onlineJoinBtn">この席に参加申請</button><button class="outline-btn" id="onlineRefreshBtn">更新</button></div>
+<p class="micro" id="onlineLobbyStatus" role="status">ログイン後にテーブル一覧を表示します。</p>
+<div id="onlineSeatList"></div>
+</section>
 <section class="game-layout"><div class="table-panel"><div class="table-meta"><span>TABLE 01</span><span>BLINDS <b id="blindDisplay">100 / 200</b></span><span>9 MAX</span></div><div class="poker-table"><div class="felt-glow"></div><div class="pot-label">POT <strong id="pot">300</strong></div><div class="community" id="community"><span class="card back">♛</span><span class="card back">♛</span><span class="card back">♛</span><span class="card back">♛</span><span class="card back">♛</span></div>
 <div class="seat seat-0"><span class="avatar">Y</span><span class="seat-name">YOU</span><span class="seat-stack" id="yourStack">10,000</span><div class="hole" id="yourCards"><span class="card back">♛</span><span class="card back">♛</span></div></div>
 <div class="seat seat-1"><span class="avatar">A</span><span class="seat-name">PLAYER 02</span><span class="seat-stack">9,800</span></div><div class="seat seat-2"><span class="avatar">K</span><span class="seat-name">PLAYER 03</span><span class="seat-stack">10,200</span></div><div class="seat seat-3"><span class="avatar">M</span><span class="seat-name">PLAYER 04</span><span class="seat-stack">9,600</span></div><div class="seat seat-4"><span class="avatar">R</span><span class="seat-name">PLAYER 05</span><span class="seat-stack">10,400</span></div><div class="seat seat-5"><span class="avatar">S</span><span class="seat-name">PLAYER 06</span><span class="seat-stack">9,900</span></div><div class="seat seat-6"><span class="avatar">T</span><span class="seat-name">PLAYER 07</span><span class="seat-stack">10,100</span></div><div class="seat seat-7"><span class="avatar">J</span><span class="seat-name">PLAYER 08</span><span class="seat-stack">9,700</span></div><div class="seat seat-8"><span class="avatar">N</span><span class="seat-name">PLAYER 09</span><span class="seat-stack">10,300</span></div></div><div class="table-footer"><span id="handStatus">ハンド開始前</span><button class="gold-btn small" id="dealBtn">新しいハンド</button></div></div>
@@ -11,6 +23,7 @@
 <div class="auth-actions"><button class="gold-btn" id="refreshRequestsBtn">申請を更新</button></div>
 <div id="adminRequestsStatus" class="micro">管理者ログイン後に申請を読み込みます。</div>
 <div id="adminRequestsList"></div>
+<div class="rule-row" style="display:block"><strong>ハンド管理</strong><div class="auth-actions"><button class="gold-btn" id="onlineStartHandBtn">選択テーブルでハンド開始</button><button class="outline-btn" id="onlineAdvanceBtn">次のカードを公開</button></div><p class="micro" id="onlineAdminGameStatus">テーブル選択後に操作できます。</p></div>
 <div class="rule-row" style="display:block;margin-top:18px">
   <strong>管理者専用：カード確認</strong>
   <p class="micro">現在進行中のハンドについて、配布済みの全プレイヤー手札と公開済みコミュニティカードを確認します。閲覧記録は保存しません。</p>
