@@ -458,3 +458,6 @@ body[data-screen="login"],body[data-screen="lobby"]{min-height:100dvh;overflow-y
 body[data-screen="login"] main,body[data-screen="lobby"] main{min-height:calc(100dvh - 70px)}
 body[data-screen="login"] #authCard{margin:24px auto 40px;max-width:760px}
 body[data-screen="lobby"] #onlineLobby{margin:24px auto 40px;max-width:760px}
+
+/* Screen-specific hidden elements must override older high-specificity layout rules. */
+body[data-screen] [hidden]{display:none!important}
