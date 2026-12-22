@@ -72,11 +72,25 @@
   document.head.appendChild(script);
  });
  try{
-  if(status)status.textContent='Supabase認証ライブラリを読み込んでいます…';
-  try{await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');}
-  catch(firstError){if(status)status.textContent='認証ライブラリを再接続しています…';await loadScript('https://unpkg.com/@supabase/supabase-js@2');}
+  if(status)status.textContent='Supabase認証ライブラリを接続しています…';
+  let loaded=false;
+  try{
+   const modulePromise=import('https://esm.sh/@supabase/supabase-js@2');
+   const module=await Promise.race([modulePromise,new Promise((_,reject)=>setTimeout(()=>reject(new Error('ESM CDN timeout')),10000))]);
+   if(typeof module.createClient!=='function')throw new Error('createClientが見つかりません');
+   window.supabase={createClient:module.createClient};
+   loaded=true;
+  }catch(moduleError){
+   if(status)status.textContent='認証ライブラリの別経路を試しています…';
+   await loadScript('https://unpkg.com/@supabase/supabase-js@2');
+   if(!window.supabase?.createClient)throw new Error('Supabaseライブラリを初期化できません');
+   loaded=true;
+  }
+  if(!loaded)throw new Error('Supabaseライブラリを読み込めません');
+  if(status)status.textContent='認証設定を読み込んでいます…';
   await loadScript('./supabase-config.js');
   await loadScript('./app.js');
+
  }catch(error){
   if(status)status.textContent='認証システムを読み込めませんでした。Safariで開き直してください。詳細：'+error.message;
   console.error('ROYAL POKER bootstrap failed',error);
