@@ -1,7 +1,8 @@
 // Supabase Edge Function: secure management actions for ROYAL POKER.
 // Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY as Edge Function secrets.
 // All actual game mutations must be server-authoritative; never trust client chip amounts.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";\nimport { evaluateBestHand, buildSidePots, distributePotLayers, uncalledRefunds } from "./poker_engine.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { evaluateBestHand, buildSidePots, distributePotLayers, uncalledRefunds } from "./poker_engine.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -19,7 +20,7 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return reply({ error: "Unauthorized" }, 401);
 
-  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean; chips?: number; maxEntryChips?: number; maxRebuyChips?: number; handId?: string; pokerAction?: string; raiseTo?: number };
+  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean; chips?: number; maxEntryChips?: number; maxRebuyChips?: number; approvedAmount?: number; handId?: string; pokerAction?: string; raiseTo?: number };
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON" }, 400); }
 
   const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
@@ -304,7 +305,7 @@ Deno.serve(async (req) => {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     const { data: hand, error: handError } = await adminClient.from("hands")
       .select("id,table_id,hand_no,status,community_cards,started_at")
-      .in("status", ["dealing","preflop","flop","turn","river","showdown"])
+      .in("status", ["dealing","preflop","flop","turn","river","showdown"]).is("ended_at", null)
       .order("started_at", { ascending: false }).limit(1).maybeSingle();
     if (handError) return reply({ error: handError.message }, 500);
     if (!hand) return reply({ ok: true, hand: null, message: "現在進行中のハンドはありません。" });
