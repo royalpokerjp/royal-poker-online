@@ -131,11 +131,27 @@ Deno.serve(async (req) => {
     return reply({ ok: true, result: data });
   }
 
-  if (body.action === "start_hand") {
-    if (!isAdmin) return reply({ error: "Admin only" }, 403);
+  if (body.action === "player_ready") {
     if (!body.tableId) return reply({ error: "tableId required" }, 400);
+    const { data: seat } = await adminClient.from("table_seats").select("user_id")
+      .eq("table_id", body.tableId).eq("user_id", user.id).maybeSingle();
+    if (!seat) return reply({ error: "着席中のプレイヤーのみ参加できます。" }, 403);
+    const { data: table } = await adminClient.from("tables").select("is_open").eq("id", body.tableId).single();
+    if (!table?.is_open) return reply({ error: "このテーブルは現在閉じています。" }, 403);
+    const { error } = await adminClient.from("hand_ready_players").upsert({ table_id: body.tableId, user_id: user.id }, { onConflict: "table_id,user_id" });
+    if (error) return reply({ error: error.message }, 500);
+    const { count } = await adminClient.from("hand_ready_players").select("user_id", { count: "exact", head: true }).eq("table_id", body.tableId);
+    return reply({ ok: true, readyCount: count ?? 0, shouldStart: (count ?? 0) >= 2 });
+  }
+
+  if (body.action === "start_hand") {
+    if (!body.tableId) return reply({ error: "tableId required" }, 400);
+    const { data: readyRows } = await adminClient.from("hand_ready_players").select("user_id").eq("table_id", body.tableId);
+    if (!readyRows || readyRows.length < 2) return reply({ error: "参加準備完了のプレイヤーが2人以上必要です。" }, 400);
+    const readyIds = readyRows.map((r: any) => r.user_id);
+    if (!readyIds.includes(user.id) && !isAdmin) return reply({ error: "着席プレイヤーのみ開始できます。" }, 403);
     const { data: seats, error: seatsError } = await adminClient.from("table_seats")
-      .select("user_id,seat_no,stack").eq("table_id", body.tableId).gt("stack", 0).order("seat_no");
+      .select("user_id,seat_no,stack").eq("table_id", body.tableId).in("user_id", readyIds).gt("stack", 0).order("seat_no");
     if (seatsError) return reply({ error: seatsError.message }, 500);
     if (!seats || seats.length < 2) return reply({ error: "ハンド開始には2人以上の着席が必要です。" }, 400);
     const { data: existing } = await adminClient.from("hands").select("id")
@@ -159,7 +175,11 @@ Deno.serve(async (req) => {
     if (secretError) { await adminClient.from("hands").delete().eq("id", hand.id); return reply({ error: secretError.message }, 500); }
     const { error: privateError } = await adminClient.from("hand_private_cards").insert(privateCards.map((c: any) => ({ hand_id: hand.id, ...c })));
     if (privateError) { await adminClient.from("hands").delete().eq("id", hand.id); return reply({ error: privateError.message }, 500); }
-    return reply({ ok: true, hand, players: privateCards.length, message: "サーバーでシャッフルして配札しました。" });
+    const stateRows = seats.map((s: any) => ({ hand_id: hand.id, user_id: s.user_id, seat_no: s.seat_no }));
+    const { error: stateError } = await adminClient.from("hand_player_states").insert(stateRows);
+    if (stateError) { await adminClient.from("hands").delete().eq("id", hand.id); return reply({ error: stateError.message }, 500); }
+    await adminClient.from("hand_ready_players").delete().eq("table_id", body.tableId);
+    return reply({ ok: true, hand, players: privateCards.length, message: "2人以上の参加準備が揃ったため、自動でハンドを開始しました。" });
   }
 
   if (body.action === "advance_street") {
