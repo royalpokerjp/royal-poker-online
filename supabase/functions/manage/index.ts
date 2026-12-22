@@ -313,9 +313,12 @@ Deno.serve(async (req) => {
 
   if (body.action === "admin_view_hand_cards") {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
-    const { data: hand, error: handError } = await adminClient.from("hands")
+    let handQuery = adminClient.from("hands")
       .select("id,table_id,hand_no,status,community_cards,started_at")
-      .in("status", ["dealing","preflop","flop","turn","river","showdown"]).is("ended_at", null)
+      .in("status", ["dealing","preflop","flop","turn","river","showdown"]).is("ended_at", null);
+    if (body.handId) handQuery = handQuery.eq("id", body.handId);
+    else if (body.tableId) handQuery = handQuery.eq("table_id", body.tableId);
+    const { data: hand, error: handError } = await handQuery
       .order("started_at", { ascending: false }).limit(1).maybeSingle();
     if (handError) return reply({ error: handError.message }, 500);
     if (!hand) return reply({ ok: true, hand: null, message: "現在進行中のハンドはありません。" });
