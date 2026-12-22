@@ -148,3 +148,20 @@ body[data-screen="login"] .game-bottom-nav,body[data-screen="lobby"] .game-botto
  body[data-screen="table"] .seat:has(#yourStack) .hole{top:-22px;left:48px}
  body[data-screen="table"] .seat:has(#yourStack) .hole .card{width:29px;height:45px;font-size:16px}
 }
+
+/* Hamburger menu: player sees exit only; admins get three labeled sections */
+body[data-screen="table"] .table-menu{display:block;position:fixed;z-index:50;top:70px;left:10px;right:auto;margin:0}
+body[data-screen="table"] .table-menu>.menu-trigger{display:none}
+body[data-screen="table"] .table-menu-panel{position:relative;top:0;right:auto;width:min(320px,calc(100vw - 24px));max-height:calc(100svh - 100px);overflow:auto;padding:12px;background:linear-gradient(145deg,#1a1710,#090807);border:1px solid #c29a4d;border-radius:13px;box-shadow:0 14px 40px #000e}
+body[data-screen="table"] .table-menu-panel[hidden]{display:none}
+body[data-screen="table"] #leaveTableBtn{width:100%;min-height:44px}
+body[data-screen="table"] #adminQuickTools{display:block;margin:0;padding:0;border:0;background:transparent}
+body[data-screen="table"] #adminQuickTools[hidden]{display:none}
+body[data-screen="table"] .admin-menu-actions{display:grid;gap:8px;margin:8px 0}
+body[data-screen="table"] .admin-menu-actions button{width:100%;text-align:left;padding:11px 12px;font-size:14px;border:1px solid #96743c;border-radius:9px;background:linear-gradient(110deg,#211b10,#0c0b09);color:#f1d99c}
+body[data-screen="table"] .admin-menu-actions small{display:block;margin-top:3px;font-size:10px;color:#bcb19a}
+body[data-screen="table"] #adminToolsBody{margin-top:10px;padding-top:10px;border-top:1px solid #66502c}
+body[data-screen="table"] #adminToolsBody[hidden]{display:none}
+body[data-screen="table"] #adminQuickRequestsList{max-height:42svh;overflow:auto}
+body[data-screen="table"] #topMenu{position:absolute;left:12px;top:18px;width:40px;height:38px;padding:0;font-size:22px;color:#f3d78d;border-color:#806334}
+body[data-screen="table"] #tableBackBtn{display:none}
