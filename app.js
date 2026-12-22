@@ -37,7 +37,34 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
   let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, hasTermsConsent=false;
   const TERMS_VERSION='2026-12-23-v1';
-  const setScreen=(screen)=>{document.body.dataset.screen=screen;};
+  const setScreen=(screen)=>{
+    const allowed=new Set(['login','lobby','table']);
+    const next=allowed.has(screen)?screen:'login';
+    document.body.dataset.screen=next;
+    const visibility={
+      hero:false,
+      authCard:next==='login',
+      onlineLobby:next==='lobby',
+      gameLayout:next==='table',
+      gameBottomNav:next==='table'
+    };
+    const hero=document.querySelector('main > .hero');
+    const auth=document.getElementById('authCard');
+    const lobby=document.getElementById('onlineLobby');
+    const game=document.querySelector('main > .game-layout');
+    const nav=document.getElementById('gameBottomNav');
+    if(hero)hero.hidden=!visibility.hero;
+    if(auth)auth.hidden=!visibility.authCard;
+    if(lobby)lobby.hidden=!visibility.onlineLobby;
+    if(game)game.hidden=!visibility.gameLayout;
+    if(nav)nav.hidden=!visibility.gameBottomNav;
+    document.querySelectorAll('.admin-card').forEach(card=>{
+      card.hidden=true;
+      card.classList.remove('screen-panel-open');
+    });
+    document.getElementById('tableMenuPanel')?.setAttribute('hidden','');
+    document.getElementById('tableMenuBtn')?.setAttribute('aria-expanded','false');
+  };
   setScreen('login');
   const termsPanel=$('termsConsentPanel'), termsCheckbox=$('termsConsentCheckbox');
   const showTermsPanel=()=>{termsPanel.hidden=false;termsPanel.scrollIntoView({behavior:'smooth',block:'center'});};
