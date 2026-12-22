@@ -201,6 +201,20 @@ Deno.serve(async (req) => {
     });
   }
 
+  if (body.action === "extend_turn") {
+    if (!body.handId) return reply({ error: "handId required" }, 400);
+    const { data, error } = await userClient.rpc("extend_hand_turn", { p_hand_id: body.handId, p_user_id: user.id });
+    if (error) return reply({ error: error.message }, 400);
+    return reply({ ok:true, result:data });
+  }
+
+  if (body.action === "timeout_turn") {
+    if (!body.handId) return reply({ error: "handId required" }, 400);
+    const { data, error } = await adminClient.rpc("timeout_fold_hand_turn", { p_hand_id: body.handId });
+    if (error) return reply({ error: error.message }, 409);
+    return reply({ ok:true, result:data });
+  }
+
   if (body.action === "submit_action") {
     if (!body.handId || !["fold","check","call","bet","raise","all_in"].includes(body.pokerAction ?? "")) {
       return reply({ error: "handId and a valid pokerAction are required" }, 400);
