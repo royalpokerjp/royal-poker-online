@@ -79,7 +79,7 @@ const $=id=>document.getElementById(id);let seconds=20,extensions=5,timerId=null
   const loadAdminRequests=async()=>{
     adminList.replaceChildren();adminStatus.textContent='申請を読み込み中…';
     const [joins,rebuys]=await Promise.all([
-      client.from('join_requests').select('id,requested_seat_no,allocated_chips,requested_at,profiles(display_name),tables(name)').in('status',['queued','funded']).order('requested_at'),
+      client.from('join_requests').select('id,requested_seat_no,requested_chips,allocated_chips,requested_at,profiles(display_name),tables(name)').in('status',['queued','funded']).order('requested_at'),
       client.from('rebuy_requests').select('id,amount,requested_at,profiles(display_name),tables(name)').eq('status','pending').order('requested_at')
     ]);
     if(joins.error||rebuys.error){adminStatus.textContent='申請取得エラー：'+(joins.error?.message||rebuys.error?.message);return;}
@@ -91,8 +91,8 @@ const $=id=>document.getElementById(id);let seconds=20,extensions=5,timerId=null
     };
     (joins.data||[]).forEach(request=>addRow('参加申請：'+(request.profiles?.display_name||'Player'),(request.tables?.name||'テーブル')+' / Seat '+request.requested_seat_no+' / '+(request.status==='funded'?'チップ配布済み':'承認待ち'),controls=>{
       if(request.status==='funded'){const done=document.createElement('span');done.className='micro';done.textContent='次のハンド開始時に着席予定';controls.appendChild(done);return;}
-      const grant=document.createElement('button');grant.className='gold-btn';grant.textContent='10,000無料チップを承認';
-      grant.addEventListener('click',async()=>{grant.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'grant_free_chips',requestId:request.id,chips:10000}});if(error||data?.error){adminStatus.textContent='承認できません：'+(data?.error||error?.message);grant.disabled=false;return;}await loadAdminRequests();await loadLobby();});controls.appendChild(grant);
+      const grant=document.createElement('button');grant.className='gold-btn';grant.textContent=Number(request.requested_chips).toLocaleString()+'無料チップを承認';
+      grant.addEventListener('click',async()=>{grant.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'grant_free_chips',requestId:request.id,chips:Number(request.requested_chips)}});if(error||data?.error){adminStatus.textContent='承認できません：'+(data?.error||error?.message);grant.disabled=false;return;}await loadAdminRequests();await loadLobby();});controls.appendChild(grant);
     }));
     (rebuys.data||[]).forEach(request=>addRow('リバイ申請：'+(request.profiles?.display_name||'Player'),(request.tables?.name||'テーブル')+' / '+Number(request.amount).toLocaleString()+' chips',controls=>{
       for(const accepted of [true,false]){const button=document.createElement('button');button.className=accepted?'gold-btn':'outline-btn';button.textContent=accepted?'承認':'拒否';
