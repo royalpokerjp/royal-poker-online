@@ -102,7 +102,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     }
   };
   const loadSeats=async()=>{
-    const id=tableSelect.value;seatList.replaceChildren();if(!id)return;
+    const id=tableSelect.value;seatList.replaceChildren();if(!id){if(currentUser)setScreen('lobby');return;}
     const {data,error}=await client.from('table_seats').select('seat_no,user_id,stack,profiles(display_name)').eq('table_id',id).order('seat_no');
     if(error){lobbyStatus.textContent='着席状況取得エラー：'+error.message;return;}
     const occupied=new Map((data||[]).map(s=>[Number(s.seat_no),s]));
