@@ -461,3 +461,150 @@ body[data-screen="lobby"] #onlineLobby{margin:24px auto 40px;max-width:760px}
 
 /* Screen-specific hidden elements must override older high-specificity layout rules. */
 body[data-screen] [hidden]{display:none!important}
+
+/* Compact one-viewport gameplay layout for phones (keeps breathing room below nav). */
+@media (max-width: 600px) {
+  body[data-screen="table"] {
+    height:100dvh;
+    min-height:0;
+    overflow:hidden;
+    padding-bottom:0;
+  }
+  body[data-screen="table"] .topbar {
+    height:64px;
+    min-height:64px;
+  }
+  body[data-screen="table"] main {
+    height:calc(100dvh - 64px - 66px - 34px - env(safe-area-inset-bottom));
+    min-height:0;
+    max-width:520px;
+    padding:0 7px;
+    overflow:hidden;
+  }
+  body[data-screen="table"] .game-layout {
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:flex-start;
+    align-items:stretch;
+    gap:0;
+    height:100%;
+    min-height:0;
+    overflow:hidden;
+  }
+  body[data-screen="table"] .table-panel {
+    flex:0 1 auto;
+    min-height:0;
+    padding:5px 7px 1px;
+    overflow:visible;
+  }
+  body[data-screen="table"] .table-meta {
+    min-height:24px;
+    margin:0 2px 4px;
+    gap:3px;
+    font-size:8px;
+  }
+  body[data-screen="table"] .poker-table {
+    width:min(100%, 390px);
+    height:clamp(215px, 33dvh, 285px);
+    aspect-ratio:auto;
+    min-height:0;
+    max-height:none;
+    margin:0 auto;
+    border-width:6px;
+  }
+  body[data-screen="table"] .community .card {
+    width:clamp(29px, 7.4vw, 37px);
+    height:clamp(43px, 10.8vw, 54px);
+    font-size:clamp(17px, 4vw, 22px);
+  }
+  body[data-screen="table"] .seat .avatar {
+    width:clamp(29px, 7.5vw, 38px);
+    height:clamp(29px, 7.5vw, 38px);
+    font-size:11px;
+  }
+  body[data-screen="table"] .seat-name {
+    font-size:8px;
+    padding:2px 4px;
+  }
+  body[data-screen="table"] .seat-stack {
+    font-size:8px;
+    padding:1px 4px;
+  }
+  body[data-screen="table"] .seat .hole .card {
+    width:17px;
+    height:25px;
+    font-size:9px;
+  }
+  body[data-screen="table"] .seat-0 .hole .card {
+    width:19px;
+    height:28px;
+    font-size:11px;
+  }
+  body[data-screen="table"] .table-footer { display:none; }
+  body[data-screen="table"] .control-panel {
+    flex:0 0 auto;
+    min-height:0;
+    padding:3px 9px 5px;
+    overflow:visible;
+  }
+  body[data-screen="table"] .panel-head { margin:0 0 2px; }
+  body[data-screen="table"] .panel-head .eyebrow { font-size:11px; }
+  body[data-screen="table"] .timer-wrap {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:6px;
+    margin:2px 0 5px;
+  }
+  body[data-screen="table"] .timer-wrap .muted { font-size:10px; }
+  body[data-screen="table"] .timer-track { height:6px; }
+  body[data-screen="table"] #extendBtn { padding:6px 7px; font-size:9px; }
+  body[data-screen="table"] .action-grid {
+    gap:5px;
+    margin:4px 0 5px;
+  }
+  body[data-screen="table"] .action-btn {
+    min-height:48px;
+    padding:4px 2px;
+    border-radius:8px;
+    font-size:10px;
+  }
+  body[data-screen="table"] .action-btn .action-symbol {
+    font-size:17px;
+    margin-bottom:1px;
+  }
+  body[data-screen="table"] .raise-box {
+    margin:2px 0 0;
+    padding:5px 7px;
+  }
+  body[data-screen="table"] .raise-box label { font-size:9px; }
+  body[data-screen="table"] .raise-box label b { font-size:17px; }
+  body[data-screen="table"] .raise-box input { margin:3px 0; }
+  body[data-screen="table"] .raise-presets {
+    gap:3px;
+    margin:2px 0 4px;
+  }
+  body[data-screen="table"] .raise-presets button {
+    min-height:25px;
+    padding:3px 1px;
+    font-size:8px;
+  }
+  body[data-screen="table"] #confirmRaise {
+    min-height:27px;
+    padding:4px;
+    font-size:9px;
+  }
+  body[data-screen="table"] .game-bottom-nav {
+    bottom:34px;
+    height:62px;
+    width:min(100%,520px);
+    padding:0;
+  }
+  body[data-screen="table"] .game-bottom-nav button { font-size:8px; gap:1px; }
+  body[data-screen="table"] .game-bottom-nav button span { font-size:17px; }
+}
+@media (max-height: 740px) and (max-width: 600px) {
+  body[data-screen="table"] .poker-table { height:29dvh; }
+  body[data-screen="table"] .action-btn { min-height:42px; }
+  body[data-screen="table"] .game-bottom-nav { bottom:24px; height:58px; }
+  body[data-screen="table"] main { height:calc(100dvh - 64px - 58px - 24px - env(safe-area-inset-bottom)); }
+}
