@@ -89,8 +89,24 @@ export function applyBettingAction(state: BettingState, action: Action, amount=0
 }
 
 export type PotLayer = { amount:number; eligibleUserIds:string[] };
+
+export function uncalledRefunds(players: PlayerBet[]): Record<string,number> {
+  if (players.some(p => !Number.isSafeInteger(p.committed) || p.committed < 0)) {
+    throw new Error("Invalid player contribution");
+  }
+  const ranked=[...players].sort((a,b)=>b.committed-a.committed);
+  if (!ranked.length || ranked[0].committed===0) return {};
+  const highest=ranked[0].committed;
+  const second=ranked[1]?.committed ?? 0;
+  const topCount=ranked.filter(p=>p.committed===highest).length;
+  if (topCount!==1 || highest<=second) return {};
+  return { [ranked[0].userId]: highest-second };
+}
+
 export function buildSidePots(players: PlayerBet[]): PotLayer[] {
-  const levels=[...new Set(players.map(p=>p.committed).filter(v=>v>0))].sort((a,b)=>a-b);
+  const refunds=uncalledRefunds(players);
+  const adjusted=players.map(p=>({...p,committed:p.committed-(refunds[p.userId]||0)}));
+  const levels=[...new Set(adjusted.map(p=>p.committed).filter(v=>v>0))].sort((a,b)=>a-b);
   const pots:PotLayer[]=[]; let previous=0;
   for(const level of levels){
     const contributors=adjusted.filter(p=>p.committed>=level);
