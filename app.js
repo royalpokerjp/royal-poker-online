@@ -85,8 +85,27 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   };
   const loadSeats=async()=>{
     const id=tableSelect.value;seatList.replaceChildren();if(!id)return;await renderLiveHand();
-    const {data,error}=await client.from('table_seats').select('seat_no,stack,profiles(display_name)').eq('table_id',id).order('seat_no');
+    const {data,error}=await client.from('table_seats').select('seat_no,user_id,stack,profiles(display_name)').eq('table_id',id).order('seat_no');
     if(error){lobbyStatus.textContent='着席状況取得エラー：'+error.message;return;}
+    const occupied=new Map((data||[]).map(s=>[Number(s.seat_no),s]));
+    const tableSeats=$('tableSeats');
+    if(tableSeats){
+      tableSeats.replaceChildren();
+      for(let n=1;n<=9;n++){
+        const s=occupied.get(n), seat=document.createElement('div');
+        seat.className='seat seat-'+(n-1)+(s?'':' seat-empty');
+        if(s){
+          const name=s.profiles?.display_name||'Player';
+          const avatar=document.createElement('span');avatar.className='avatar';avatar.textContent=Array.from(name)[0]||'P';seat.appendChild(avatar);
+          const label=document.createElement('span');label.className='seat-name';label.textContent=s.user_id===currentUser?.id?'YOU':name;seat.appendChild(label);
+          const chips=document.createElement('span');chips.className='seat-stack';chips.textContent=Number(s.stack||0).toLocaleString();if(s.user_id===currentUser?.id)chips.id='yourStack';seat.appendChild(chips);
+          if(s.user_id===currentUser?.id){const hole=document.createElement('div');hole.className='hole';hole.id='yourCards';for(let k=0;k<2;k++){const card=document.createElement('span');card.className='card back';card.textContent='♛';hole.appendChild(card);}seat.appendChild(hole);}
+        }else{
+          const label=document.createElement('span');label.className='seat-name';label.textContent='空席';seat.appendChild(label);
+        }
+        tableSeats.appendChild(seat);
+      }
+    }
     (data||[]).forEach(s=>{const p=document.createElement('p');p.className='micro';p.textContent='Seat '+s.seat_no+'：'+(s.profiles?.display_name||'Player')+' / '+Number(s.stack).toLocaleString()+' chips';seatList.appendChild(p);});
     if(!data?.length){const p=document.createElement('p');p.className='micro';p.textContent='まだ着席プレイヤーはいません。';seatList.appendChild(p);}
     lobbyStatus.textContent='リアルタイム同期中';
