@@ -16,6 +16,8 @@ Deno.serve(async (req) => {
   if (!url || !key || !auth) return reply({ error: "Server configuration or authorization missing" }, 401);
 
   const adminClient = createClient(url, key, { auth: { persistSession: false } });
+  // Preserve the signed-in user JWT for RPCs that must enforce auth.uid() and RLS.
+  const userClient = createClient(url, key, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const accessToken = auth.replace(/^Bearer\s+/i, "");
   const { data: { user }, error: userError } = await adminClient.auth.getUser(accessToken);
   if (userError || !user) return reply({ error: "Unauthorized" }, 401);
