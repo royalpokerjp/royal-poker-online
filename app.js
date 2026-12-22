@@ -1,15 +1,29 @@
 const $=id=>document.getElementById(id);let seconds=20,extensions=5,timerId=null,active=false,stack=10000,pot=0,turnDuration=20,extensionDuration=20;
 function toast(t){const el=$('toast');if(!el)return;el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
-function setActions(on){['foldBtn','callBtn','raiseBtn','allinBtn','extendBtn'].forEach(id=>{const e=$(id);if(e)e.disabled=!on});}
+function setActions(on){['foldBtn','checkBtn','callBtn','raiseBtn','allinBtn','extendBtn'].forEach(id=>{const e=$(id);if(e)e.disabled=!on});}
 function updateTimer(){if($('timer'))$('timer').textContent=seconds===Infinity?'∞':seconds;if($('timerBar'))$('timerBar').style.width=seconds===Infinity?'100%':typeof seconds==='number'?Math.max(0,Math.min(100,seconds/Math.max(1,turnDuration)*100))+'%':'0%';if($('extensionCount'))$('extensionCount').textContent=extensions}
 function startTimer(deadline){clearInterval(timerId);const tick=()=>{seconds=Math.max(0,Math.ceil((new Date(deadline).getTime()-Date.now())/1000));updateTimer();if(seconds<=0){clearInterval(timerId);setActions(false);if($('turnState'))$('turnState').textContent='TIME OUT';if(window.royalTimeoutTurn)window.royalTimeoutTurn();}};tick();timerId=setInterval(tick,500)}
 async function submitServerAction(action,amount=0){if(!window.royalPokerSubmitAction){toast('ログインしてテーブルに参加してください');return}await window.royalPokerSubmitAction(action,amount)}
 if($('foldBtn'))$('foldBtn').addEventListener('click',()=>submitServerAction('fold'));
+if($('checkBtn'))$('checkBtn').addEventListener('click',()=>submitServerAction('check'));
 if($('callBtn'))$('callBtn').addEventListener('click',()=>submitServerAction('call'));
 if($('allinBtn'))$('allinBtn').addEventListener('click',()=>submitServerAction('all_in'));
 if($('raiseBtn'))$('raiseBtn').addEventListener('click',()=>{$('raiseBox').hidden=!$('raiseBox').hidden});
 if($('raiseRange'))$('raiseRange').addEventListener('input',e=>$('raiseValue').textContent=Number(e.target.value).toLocaleString());
 if($('confirmRaise'))$('confirmRaise').addEventListener('click',()=>submitServerAction('raise',Number($('raiseRange').value)));
+document.querySelectorAll('[data-raise-mult]').forEach(b=>b.addEventListener('click',()=>{const base=Number($('callAmount')?.textContent||200);const v=Math.max(400,Math.ceil(base*Number(b.dataset.raiseMult)/100)*100);$('raiseRange').value=String(v);$('raiseValue').textContent=v.toLocaleString();}));
+if($('allinBtn'))$('allinBtn').addEventListener('click',()=>submitServerAction('all_in'));
+document.querySelectorAll('[data-game-tab]').forEach(b=>b.addEventListener('click',()=>{
+ const tab=b.dataset.gameTab;
+ if(tab==='menu'){const p=$('tableMenuPanel');p.hidden=!p.hidden;$('tableMenuBtn').setAttribute('aria-expanded',String(!p.hidden));}
+ else if(tab==='rebuy'){const p=$('tableMenuPanel');p.hidden=false;$('tableMenuBtn').setAttribute('aria-expanded','true');$('rebuyAmount')?.focus();}
+ else if(tab==='players'){toast('参加状況はテーブル上の着席表示に反映されています');}
+ else if(tab==='info'){toast('ブラインド・参加人数・ハンド情報を表示しています');}
+ else if(tab==='history'){toast('スタック履歴は準備中です');}
+}));
+if($('tableBackBtn'))$('tableBackBtn').addEventListener('click',()=>toast('退席はメニューから行ってください'));
+if($('profileMenuBtn'))$('profileMenuBtn').addEventListener('click',()=>{$('tableMenuPanel').hidden=false;$('tableMenuBtn').setAttribute('aria-expanded','true');});
+
 if($('extendBtn'))$('extendBtn').addEventListener('click',async()=>{if(!window.royalPokerExtendTurn){toast('ログインしてテーブルに参加してください');return}await window.royalPokerExtendTurn()});
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 (async function initRoyalAuth(){
