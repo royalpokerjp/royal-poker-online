@@ -38,7 +38,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const renderLiveHand=async()=>{
     const id=tableSelect.value;if(!id)return;
     const {data:hand}=await client.from('hands').select('id,hand_no,status,community_cards,pot,actor_user_id,deadline_at')
-      .eq('table_id',id).in('status',['dealing','preflop','flop','turn','river','showdown']).order('started_at',{ascending:false}).limit(1).maybeSingle();
+      .eq('table_id',id).in('status',['dealing','preflop','flop','turn','river','showdown']).is('ended_at',null).order('started_at',{ascending:false}).limit(1).maybeSingle();
     if(!hand){currentHand=null;setActions(false);$('handStatus').textContent='テーブル待機中';$('community').replaceChildren(...Array.from({length:5},()=>{const e=document.createElement('span');e.className='card back';e.textContent='♛';return e;}));return;}
     currentHand=hand;
     $('handStatus').textContent='HAND #'+hand.hand_no+' / '+hand.status.toUpperCase();
