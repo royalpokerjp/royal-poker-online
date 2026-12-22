@@ -2,6 +2,7 @@
 // Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY as Edge Function secrets.
 // All actual game mutations must be server-authoritative; never trust client chip amounts.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { evaluateBestHand, buildSidePots, distributePotLayers, uncalledRefunds } from "./poker_engine.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -19,11 +20,18 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return reply({ error: "Unauthorized" }, 401);
 
-  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean; chips?: number; maxEntryChips?: number; maxRebuyChips?: number };
+  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean; chips?: number; maxEntryChips?: number; maxRebuyChips?: number; turnSeconds?: number; extensionSeconds?: number; approvedAmount?: number; handId?: string; pokerAction?: string; raiseTo?: number };
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON" }, 400); }
 
   const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
   const isAdmin = profile?.role === "admin";
+  if (body.action !== "record_consent") {
+    const { data: currentConsent, error: consentError } = await adminClient.from("terms_consents")
+      .select("id").eq("user_id", user.id).eq("terms_version", "2026-12-23-v1").eq("accepted", true).maybeSingle();
+    if (consentError) return reply({ error: "Terms consent could not be verified" }, 500);
+    if (!currentConsent) return reply({ error: "本サービスの利用前に最新の利用規約への同意が必要です。" }, 403);
+  }
+
 
   if (body.action === "create_invitation") {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
@@ -52,8 +60,11 @@ Deno.serve(async (req) => {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     if (!body.tableId || typeof body.isOpen !== "boolean") return reply({ error: "tableId and isOpen required" }, 400);
     const maxEntry = Number(body.maxEntryChips ?? 50000), maxRebuy = Number(body.maxRebuyChips ?? 50000);
-    if (body.isOpen && (![maxEntry, maxRebuy].every(n => Number.isInteger(n) && n >= 5000 && n <= 50000 && n % 5000 === 0))) return reply({ error: "参加・リバイ上限は5,000〜50,000の5,000刻みで設定してください。" }, 400);
-    const { data, error } = await adminClient.from("tables").update({ is_open: body.isOpen, max_entry_chips: maxEntry, max_rebuy_chips: maxRebuy }).eq("id", body.tableId).select("id,name,is_open,max_entry_chips,max_rebuy_chips").single();
+    const turnSeconds = Number(body.turnSeconds ?? 20), extensionSeconds = Number(body.extensionSeconds ?? 20);
+    if (![maxEntry, maxRebuy].every(n => Number.isInteger(n) && n >= 5000 && n <= 50000 && n % 5000 === 0)) return reply({ error: "参加・リバイ上限は5,000〜50,000の5,000刻みで設定してください。" }, 400);
+    if (![0,20,30,45,60].includes(turnSeconds)) return reply({ error: "持ち時間は20・30・45・60秒または無制限から選択してください。" }, 400);
+    if (![-1,0,5,10,20,30].includes(extensionSeconds)) return reply({ error: "延長時間は0・5・10・20・30秒または無制限から選択してください。" }, 400);
+    const { data, error } = await adminClient.from("tables").update({ is_open: body.isOpen, max_entry_chips: maxEntry, max_rebuy_chips: maxRebuy, turn_seconds: turnSeconds, extension_seconds: extensionSeconds }).eq("id", body.tableId).select("id,name,is_open,max_entry_chips,max_rebuy_chips,turn_seconds,extension_seconds").single();
     if (error) return reply({ error: error.message }, 500);
     await adminClient.from("admin_audit_logs").insert({ admin_id: user.id, table_id: body.tableId, event_type: body.isOpen ? "table_opened" : "table_closed", details: { is_open: body.isOpen } });
     return reply({ ok: true, table: data });
@@ -63,7 +74,7 @@ Deno.serve(async (req) => {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     if (!body.requestId) return reply({ error: "requestId required" }, 400);
     const amount = Number(body.chips);
-    if (!Number.isSafeInteger(amount) || amount < 1000 || amount > 1000000) return reply({ error: "チップは1,000〜1,000,000で指定してください。" }, 400);
+    if (!Number.isSafeInteger(amount) || amount < 5000 || amount > 50000 || amount % 5000 !== 0) return reply({ error: "管理者の付与額は5,000〜50,000の5,000刻みで指定してください。" }, 400);
     const { data, error } = await adminClient.rpc("admin_fund_queued_seat", {
       p_request_id: body.requestId, p_admin_id: user.id, p_amount: amount
     });
@@ -122,11 +133,15 @@ Deno.serve(async (req) => {
     if (body.action === "decide_join") return reply({ error: "Seat reservation is approved through free-chip allocation." }, 400);
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     if (!body.requestId || typeof body.accepted !== "boolean") return reply({ error: "requestId and accepted boolean required" }, 400);
-    const rpc = body.action === "decide_join" ? "admin_decide_join" : "admin_decide_rebuy";
-    const args = body.action === "decide_join"
-      ? { p_request_id: body.requestId, p_accepted: body.accepted, p_admin_id: user.id }
-      : { p_request_id: body.requestId, p_accepted: body.accepted, p_admin_id: user.id };
-    const { data, error } = await adminClient.rpc(rpc, args);
+    const approvedAmount = body.approvedAmount == null ? null : Number(body.approvedAmount);
+    if (body.accepted &&
+        (approvedAmount === null || !Number.isSafeInteger(approvedAmount) || approvedAmount < 5000 || approvedAmount > 50000 || approvedAmount % 5000 !== 0)) {
+      return reply({ error: "リバイ承認額は5,000〜50,000の5,000刻みで指定してください。" }, 400);
+    }
+    const { data, error } = await adminClient.rpc("admin_decide_rebuy", {
+      p_request_id: body.requestId, p_accepted: body.accepted, p_admin_id: user.id,
+      p_approved_amount: body.accepted ? approvedAmount : null
+    });
     if (error) return reply({ error: error.message }, 400);
     return reply({ ok: true, result: data });
   }
@@ -180,9 +195,13 @@ Deno.serve(async (req) => {
       await adminClient.from("hands").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", reserved.hand_id);
       return reply({ error: privateError.message }, 500);
     }
-    const { error: updateError } = await adminClient.from("hands").update({ status: "preflop" })
-      .eq("id", reserved.hand_id).eq("status", "dealing");
-    if (updateError) return reply({ error: updateError.message }, 500);
+    const { data: betting, error: bettingError } = await adminClient.rpc("initialize_hand_betting", { p_hand_id: reserved.hand_id });
+    if (bettingError) {
+      await adminClient.from("hands").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", reserved.hand_id);
+      return reply({ error: bettingError.message }, 500);
+    }
+    const { error: deadlineError } = await adminClient.rpc("apply_table_turn_deadline", { p_hand_id: reserved.hand_id });
+    if (deadlineError) return reply({ error: deadlineError.message }, 500);
     return reply({
       ok: true,
       hand: { id: reserved.hand_id, hand_no: reserved.hand_no, status: "preflop" },
@@ -191,34 +210,122 @@ Deno.serve(async (req) => {
     });
   }
 
+  if (body.action === "extend_turn") {
+    if (!body.handId) return reply({ error: "handId required" }, 400);
+    const { data, error } = await userClient.rpc("extend_hand_turn", { p_hand_id: body.handId, p_user_id: user.id });
+    if (error) return reply({ error: error.message }, 400);
+    return reply({ ok:true, result:data });
+  }
+
+  if (body.action === "timeout_turn") {
+    if (!body.handId) return reply({ error: "handId required" }, 400);
+    if (!isAdmin) {
+      const { data: participant } = await adminClient.from("hand_player_state").select("user_id")
+        .eq("hand_id", body.handId).eq("user_id", user.id).maybeSingle();
+      if (!participant) return reply({ error: "このハンドの参加者のみ時間切れ処理を実行できます。" }, 403);
+    }
+    const { data, error } = await adminClient.rpc("timeout_fold_hand_turn", { p_hand_id: body.handId });
+    if (error) return reply({ error: error.message }, 409);
+    const { error: deadlineError } = await adminClient.rpc("apply_table_turn_deadline", { p_hand_id: body.handId });
+    if (deadlineError) return reply({ error: deadlineError.message }, 500);
+    return reply({ ok:true, result:data });
+  }
+
+  if (body.action === "submit_action") {
+    if (!body.handId || !["fold","check","call","bet","raise","all_in"].includes(body.pokerAction ?? "")) {
+      return reply({ error: "handId and a valid pokerAction are required" }, 400);
+    }
+    const amount = body.raiseTo == null ? 0 : Number(body.raiseTo);
+    if (!Number.isSafeInteger(amount) || amount < 0) return reply({ error: "Invalid raise amount" }, 400);
+    const { data, error } = await userClient.rpc("submit_hand_action", {
+      p_hand_id: body.handId, p_user_id: user.id, p_action: body.pokerAction, p_amount: amount
+    });
+    if (error) return reply({ error: error.message }, 400);
+    const { error: deadlineError } = await adminClient.rpc("apply_table_turn_deadline", { p_hand_id: body.handId });
+    if (deadlineError) return reply({ error: deadlineError.message }, 500);
+    return reply({ ok: true, result: data });
+  }
+
   if (body.action === "advance_street") {
-    if (!isAdmin) return reply({ error: "Admin only" }, 403);
     if (!body.tableId) return reply({ error: "tableId required" }, 400);
+    if (!isAdmin) {
+      const { data: seat } = await adminClient.from("table_seats").select("user_id")
+        .eq("table_id", body.tableId).eq("user_id", user.id).maybeSingle();
+      if (!seat) return reply({ error: "このテーブルの参加者のみ進行できます。" }, 403);
+    }
     const { data: hand, error } = await adminClient.from("hands").select("id,status")
       .eq("table_id", body.tableId).in("status", ["preflop","flop","turn","river"])
-      .order("started_at", { ascending: false }).limit(1).maybeSingle();
+      .is("ended_at", null).order("started_at", { ascending: false }).limit(1).maybeSingle();
     if (error) return reply({ error: error.message }, 500);
     if (!hand) return reply({ error: "進行中のハンドがありません。" }, 404);
-    const steps: Record<string, { status: string; count: number }> = {
-      preflop: { status: "flop", count: 3 }, flop: { status: "turn", count: 4 },
-      turn: { status: "river", count: 5 }, river: { status: "showdown", count: 5 }
-    };
-    const step = steps[hand.status];
+    const { data, error: advanceError } = await adminClient.rpc("advance_hand_street", {
+      p_hand_id: hand.id, p_expected_status: hand.status
+    });
+    if (advanceError) return reply({ error: advanceError.message }, 409);
+    const { error: deadlineError } = await adminClient.rpc("apply_table_turn_deadline", { p_hand_id: hand.id });
+    if (deadlineError) return reply({ error: deadlineError.message }, 500);
+    return reply({ ok: true, ...data });
+  }
+
+  if (body.action === "settle_hand") {
+    if (!body.handId) return reply({ error: "handId required" }, 400);
+    const { data: hand, error: handError } = await adminClient.from("hands")
+      .select("id,table_id,status,pot").eq("id",body.handId).maybeSingle();
+    if (handError || !hand) return reply({ error: handError?.message || "Hand not found" }, 404);
+    if (hand.status !== "showdown") return reply({ error: "Hand is not at showdown" }, 409);
+    if (!isAdmin) {
+      const { data: participant } = await adminClient.from("hand_player_state").select("user_id")
+        .eq("hand_id", hand.id).eq("user_id", user.id).maybeSingle();
+      if (!participant) return reply({ error: "このハンドの参加者のみ精算できます。" }, 403);
+    }
+    const { data: states, error: stateError } = await adminClient.from("hand_player_state")
+      .select("user_id,seat_no,total_committed,folded").eq("hand_id",hand.id).order("seat_no");
+    if (stateError || !states?.length) return reply({ error: stateError?.message || "Hand state missing" }, 500);
+    const { data: cards, error: cardsError } = await adminClient.from("hand_private_cards")
+      .select("user_id,hole_cards").eq("hand_id",hand.id);
+    if (cardsError) return reply({ error: cardsError.message }, 500);
     const { data: secret, error: secretError } = await adminClient.from("hand_server_secrets")
-      .select("board_cards").eq("hand_id", hand.id).single();
-    if (secretError || !secret) return reply({ error: "非公開デッキ情報が見つかりません。" }, 500);
-    const visible = (secret.board_cards ?? []).slice(0, step.count);
-    const { error: updateError } = await adminClient.from("hands")
-      .update({ status: step.status, community_cards: visible }).eq("id", hand.id);
-    if (updateError) return reply({ error: updateError.message }, 500);
-    return reply({ ok: true, status: step.status, communityCards: visible });
+      .select("board_cards").eq("hand_id",hand.id).single();
+    if (secretError || !secret) return reply({ error: secretError?.message || "Deck missing" }, 500);
+    const board = Array.isArray(secret.board_cards) ? secret.board_cards : [];
+    const live = states.filter((p:any)=>!p.folded);
+    if (!live.length) return reply({ error: "No eligible players" }, 500);
+    const ranks: Record<string,any> = {};
+    if (live.length > 1) {
+      if (board.length !== 5) return reply({ error: "Community board is incomplete" }, 409);
+      for (const p of live) {
+        const hole = cards?.find((x:any)=>x.user_id===p.user_id)?.hole_cards;
+        if (!Array.isArray(hole) || hole.length!==2) return reply({ error: "Player cards missing" }, 500);
+        ranks[p.user_id] = evaluateBestHand([...hole,...board]);
+      }
+    }
+    const bets = states.map((p:any)=>({userId:p.user_id,committed:Number(p.total_committed),folded:p.folded}));
+    const refunds = uncalledRefunds(bets);
+    const layers = buildSidePots(bets);
+    const { data: settings } = await adminClient.from("game_settings").select("rake_basis_points").eq("id",true).maybeSingle();
+    const rakeBps = Math.max(0,Math.min(1000,Number(settings?.rake_basis_points ?? 500)));
+    const netLayers = layers.map(layer=>({...layer,amount:Math.max(0,layer.amount-Math.floor(layer.amount*rakeBps/10000))}));
+    let payouts:Record<string,number> = {};
+    if (live.length===1) {
+      const winner=live[0].user_id;
+      payouts[winner]=netLayers.reduce((sum,p)=>sum+p.amount,0);
+    } else {
+      payouts=distributePotLayers(netLayers,ranks,states.map((p:any)=>p.user_id));
+    }
+    for (const [id,amount] of Object.entries(refunds)) payouts[id]=(payouts[id]||0)+amount;
+    const { data: settlement, error: settlementError } = await adminClient.rpc("apply_hand_payouts", { p_hand_id: hand.id, p_payouts: payouts });
+    if (settlementError) return reply({ error: settlementError.message },409);
+    return reply({ ok:true, handId:hand.id, payouts, settlement, rake: Number(hand.pot||0)-Object.values(payouts).reduce((a,b)=>a+b,0), board });
   }
 
   if (body.action === "admin_view_hand_cards") {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
-    const { data: hand, error: handError } = await adminClient.from("hands")
+    let handQuery = adminClient.from("hands")
       .select("id,table_id,hand_no,status,community_cards,started_at")
-      .in("status", ["dealing","preflop","flop","turn","river","showdown"])
+      .in("status", ["dealing","preflop","flop","turn","river","showdown"]).is("ended_at", null);
+    if (body.handId) handQuery = handQuery.eq("id", body.handId);
+    else if (body.tableId) handQuery = handQuery.eq("table_id", body.tableId);
+    const { data: hand, error: handError } = await handQuery
       .order("started_at", { ascending: false }).limit(1).maybeSingle();
     if (handError) return reply({ error: handError.message }, 500);
     if (!hand) return reply({ ok: true, hand: null, message: "現在進行中のハンドはありません。" });
@@ -242,7 +349,7 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === "record_consent") {
-    if (!body.termsVersion || body.accepted !== true) return reply({ error: "Explicit acceptance and termsVersion required" }, 400);
+    if (body.termsVersion !== "2026-12-23-v1" || body.accepted !== true) return reply({ error: "Explicit acceptance for the current terms version is required" }, 400);
     const { data, error } = await adminClient.from("terms_consents").upsert({ user_id: user.id, terms_version: body.termsVersion, accepted: true }, { onConflict: "user_id,terms_version" }).select().single();
     if (error) return reply({ error: error.message }, 500);
     return reply({ ok: true, consent: data });

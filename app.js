@@ -1,7 +1,17 @@
-const $=id=>document.getElementById(id);let seconds=30,extensions=5,timerId=null,active=false,stack=10000,pot=300;const suits=['♠','♥','♦','♣'],ranks=['A','K','Q','J','10','9','8','7','6','5','4','3','2'];function card(){return{s:suits[Math.floor(Math.random()*4)],r:ranks[Math.floor(Math.random()*ranks.length)]}}function cardEl(c){const d=document.createElement('span');d.className='card'+(['♥','♦'].includes(c.s)?' red':'');d.textContent=c.r+c.s;return d}function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}function renderCards(){const hole=$('yourCards');hole.replaceChildren(cardEl(card()),cardEl(card()));$('community').replaceChildren(...Array.from({length:5},()=>cardEl(card())))}function setActions(on){['foldBtn','callBtn','raiseBtn','allinBtn','extendBtn'].forEach(id=>$(id).disabled=!on);$('extendBtn').disabled=!on||extensions===0}function updateTimer(){$('timer').textContent=seconds;$('timerBar').style.width=(seconds/30*100)+'%';$('extensionCount').textContent=extensions}function startTimer(){clearInterval(timerId);seconds=30;updateTimer();timerId=setInterval(()=>{seconds--;updateTimer();if(seconds<=0){clearInterval(timerId);active=false;setActions(false);$('turnState').textContent='TIME OUT';$('handStatus').textContent='時間切れ（デモ）';toast('持ち時間が終了しました')}},1000)}function deal(){active=true;pot=300;$('pot').textContent=pot.toLocaleString();renderCards();$('turnState').textContent='YOUR TURN';$('handStatus').textContent='あなたのアクションです';$('raiseBox').hidden=true;setActions(true);startTimer()}function action(name){if(!active)return;clearInterval(timerId);active=false;setActions(false);$('turnState').textContent='WAITING';$('handStatus').textContent=name+' を選択しました（デモ）';$('raiseBox').hidden=true;toast(name+' を選択')}$('dealBtn').addEventListener('click',deal);$('foldBtn').addEventListener('click',()=>action('FOLD'));$('callBtn').addEventListener('click',()=>{stack=Math.max(0,stack-200);$('yourStack').textContent=stack.toLocaleString();$('pot').textContent=(pot+200).toLocaleString();action('CALL')});$('allinBtn').addEventListener('click',()=>{stack=0;$('yourStack').textContent='0';action('ALL-IN')});$('raiseBtn').addEventListener('click',()=>{$('raiseBox').hidden=!$('raiseBox').hidden});$('raiseRange').addEventListener('input',e=>$('raiseValue').textContent=Number(e.target.value).toLocaleString());$('confirmRaise').addEventListener('click',()=>{const n=Number($('raiseRange').value);stack=Math.max(0,stack-n);$('yourStack').textContent=stack.toLocaleString();$('pot').textContent=(pot+n).toLocaleString();action('RAISE '+n.toLocaleString())});$('extendBtn').addEventListener('click',()=>{if(!active||extensions<1)return;extensions--;seconds+=30;updateTimer();$('extendBtn').disabled=extensions===0;toast('持ち時間を30秒延長しました')});$('joinBtn').addEventListener('click',()=>toast('参加申請機能はサーバー接続後に有効になります'));$('rebuyBtn').addEventListener('click',()=>toast('リバイ申請機能はサーバー接続後に有効になります'));$('soundBtn').addEventListener('click',()=>toast('効果音は今後追加予定です'));if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));updateTimer();
-let blinds={small:100,big:200};
-$('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlindInput').value),big=Number($('bigBlindInput').value);if(!Number.isInteger(small)||!Number.isInteger(big)||small<1||big<=small){$('blindStatus').textContent='入力エラー：1以上の整数で、ビッグブラインドはスモールより大きくしてください。';return;}blinds={small,big};const label=small.toLocaleString()+' / '+big.toLocaleString();$('blindDisplay').textContent=label;$('rulesBlindDisplay').textContent=label;$('blindStatus').textContent='設定を画面に反映しました：'+label+'（デモ。サーバー保存は未接続）';toast('ブラインドを '+label+' に変更しました');});
-
+const $=id=>document.getElementById(id);let seconds=20,extensions=5,timerId=null,active=false,stack=10000,pot=0,turnDuration=20,extensionDuration=20;
+function toast(t){const el=$('toast');if(!el)return;el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
+function setActions(on){['foldBtn','callBtn','raiseBtn','allinBtn','extendBtn'].forEach(id=>{const e=$(id);if(e)e.disabled=!on});}
+function updateTimer(){if($('timer'))$('timer').textContent=seconds===Infinity?'∞':seconds;if($('timerBar'))$('timerBar').style.width=seconds===Infinity?'100%':typeof seconds==='number'?Math.max(0,Math.min(100,seconds/Math.max(1,turnDuration)*100))+'%':'0%';if($('extensionCount'))$('extensionCount').textContent=extensions}
+function startTimer(deadline){clearInterval(timerId);const tick=()=>{seconds=Math.max(0,Math.ceil((new Date(deadline).getTime()-Date.now())/1000));updateTimer();if(seconds<=0){clearInterval(timerId);setActions(false);if($('turnState'))$('turnState').textContent='TIME OUT';if(window.royalTimeoutTurn)window.royalTimeoutTurn();}};tick();timerId=setInterval(tick,500)}
+async function submitServerAction(action,amount=0){if(!window.royalPokerSubmitAction){toast('ログインしてテーブルに参加してください');return}await window.royalPokerSubmitAction(action,amount)}
+if($('foldBtn'))$('foldBtn').addEventListener('click',()=>submitServerAction('fold'));
+if($('callBtn'))$('callBtn').addEventListener('click',()=>submitServerAction('call'));
+if($('allinBtn'))$('allinBtn').addEventListener('click',()=>submitServerAction('all_in'));
+if($('raiseBtn'))$('raiseBtn').addEventListener('click',()=>{$('raiseBox').hidden=!$('raiseBox').hidden});
+if($('raiseRange'))$('raiseRange').addEventListener('input',e=>$('raiseValue').textContent=Number(e.target.value).toLocaleString());
+if($('confirmRaise'))$('confirmRaise').addEventListener('click',()=>submitServerAction('raise',Number($('raiseRange').value)));
+if($('extendBtn'))$('extendBtn').addEventListener('click',async()=>{if(!window.royalPokerExtendTurn){toast('ログインしてテーブルに参加してください');return}await window.royalPokerExtendTurn()});
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 (async function initRoyalAuth(){
   const status=$('authStatus'), profileLabel=$('authProfile'), signIn=$('signInBtn'), signUp=$('signUpBtn'), signOut=$('signOutBtn');
   const setStatus=(message)=>{status.textContent=message;};
@@ -10,26 +20,39 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
   }
   const client=window.supabase.createClient(window.ROYAL_POKER_SUPABASE_URL,window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY);
   window.royalPokerClient=client;
-  const adminCard=$('adminRequestsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
-  let currentUser=null, realtimeChannel=null, tablesCache=[];
-  const tableSelect=$('onlineTableSelect'), seatList=$('onlineSeatList'), lobbyStatus=$('onlineLobbyStatus');
+  const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
+  let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, hasTermsConsent=false;
+  const TERMS_VERSION='2026-12-23-v1';
+  const termsPanel=$('termsConsentPanel'), termsCheckbox=$('termsConsentCheckbox');
+  const showTermsPanel=()=>{termsPanel.hidden=false;termsPanel.scrollIntoView({behavior:'smooth',block:'center'});};
+  const recordTermsConsent=async()=>{if(!termsCheckbox.checked){setStatus('規約全文を確認し、同意欄にチェックしてください。');return false;}const {data,error}=await client.functions.invoke('manage',{body:{action:'record_consent',termsVersion:TERMS_VERSION,accepted:true}});if(error||data?.error){setStatus('同意を保存できません：'+(data?.error||error?.message));return false;}hasTermsConsent=true;termsPanel.hidden=true;setStatus('規約への同意を保存しました。ROYAL POKERをご利用いただけます。');return true;};
+  $('acceptTermsBtn').addEventListener('click',recordTermsConsent);
+  const tableSelect=$('onlineTableSelect'), seatList=$('onlineSeatList'), lobbyStatus=$('onlineLobbyStatus'), adminTableSelect=$('adminTableSelect'), adminQuickRequestsList=$('adminQuickRequestsList');
+  const syncAdminTableForm=()=>{const t=tablesCache.find(x=>x.id===adminTableSelect.value);if(!t)return;$('adminTurnSecondsSelect').value=String(t.turn_seconds??20);$('adminExtensionSecondsSelect').value=String(t.extension_seconds??20);$('adminTableSettingsStatus').textContent=t.name+'：'+(t.is_open?'オンライン':'オフライン')+' / 持ち時間 '+(Number(t.turn_seconds)===0?'無制限':t.turn_seconds+'秒')+' / 延長 '+(Number(t.extension_seconds)===-1?'無制限':t.extension_seconds+'秒');};
+  const updateTableTimerLabels=(t)=>{if(!t)return;turnDuration=Number(t.turn_seconds??20);extensionDuration=Number(t.extension_seconds??20);$('rulesTurnTime').textContent=turnDuration===0?'無制限':turnDuration+'秒';$('rulesExtensionTime').textContent=extensionDuration===-1?'無制限（そのターンの時間制限解除）':extensionDuration===0?'0秒（延長なし）':extensionDuration+'秒（最大5回）';$('timer').textContent=turnDuration===0?'∞':String(turnDuration);$('extendBtn').textContent=extensionDuration===-1?'無制限延長':extensionDuration===0?'延長なし':'+'+extensionDuration+'秒 延長';};
   const loadLobby=async()=>{
-    const {data,error}=await client.from('tables').select('id,name,is_open,max_players,max_entry_chips,max_rebuy_chips,status').order('name');
+    const {data,error}=await client.from('tables').select('id,name,is_open,max_players,max_entry_chips,max_rebuy_chips,turn_seconds,extension_seconds,status').order('name');
     if(error){lobbyStatus.textContent='テーブル取得エラー：'+error.message;return;}
     tablesCache=data||[];
     const previous=tableSelect.value;tableSelect.replaceChildren();
+    const adminPrevious=adminTableSelect.value;adminTableSelect.replaceChildren();
+    tablesCache.forEach(t=>{const o=document.createElement('option');o.value=t.id;o.textContent=t.name+'（'+(t.is_open?'オンライン':'オフライン')+'）';adminTableSelect.appendChild(o);});
+    if(adminPrevious&&[...adminTableSelect.options].some(o=>o.value===adminPrevious))adminTableSelect.value=adminPrevious;
+    syncAdminTableForm();
     tablesCache.filter(t=>t.is_open).forEach(t=>{const o=document.createElement('option');o.value=t.id;o.textContent=t.name+'（上限 '+Number(t.max_entry_chips).toLocaleString()+'）';tableSelect.appendChild(o);});
     if(previous&&[...tableSelect.options].some(o=>o.value===previous))tableSelect.value=previous;
     if(!tableSelect.options.length){const o=document.createElement('option');o.value='';o.textContent='現在オープン中のテーブルはありません';tableSelect.appendChild(o);}
     const selected=tablesCache.find(t=>t.id===tableSelect.value);
-    if(selected){$('onlineJoinAmount').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_entry_chips));$('onlineSeatSelect').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_players));}
+    if(selected){updateTableTimerLabels(selected);$('onlineJoinAmount').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_entry_chips));$('rebuyAmount').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_rebuy_chips));$('onlineSeatSelect').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_players));}
     await loadSeats();
   };
   const renderLiveHand=async()=>{
     const id=tableSelect.value;if(!id)return;
+    updateTableTimerLabels(tablesCache.find(t=>t.id===id));
     const {data:hand}=await client.from('hands').select('id,hand_no,status,community_cards,pot,actor_user_id,deadline_at')
-      .eq('table_id',id).in('status',['dealing','preflop','flop','turn','river','showdown']).order('started_at',{ascending:false}).limit(1).maybeSingle();
-    if(!hand){$('handStatus').textContent='テーブル待機中';$('community').replaceChildren(...Array.from({length:5},()=>{const e=document.createElement('span');e.className='card back';e.textContent='♛';return e;}));return;}
+      .eq('table_id',id).in('status',['dealing','preflop','flop','turn','river','showdown']).is('ended_at',null).order('started_at',{ascending:false}).limit(1).maybeSingle();
+    if(!hand){currentHand=null;clearInterval(timerId);seconds=turnDuration===0?'∞':'—';updateTimer();setActions(false);$('handStatus').textContent='テーブル待機中';$('community').replaceChildren(...Array.from({length:5},()=>{const e=document.createElement('span');e.className='card back';e.textContent='♛';return e;}));return;}
+    currentHand=hand;
     $('handStatus').textContent='HAND #'+hand.hand_no+' / '+hand.status.toUpperCase();
     $('pot').textContent=Number(hand.pot||0).toLocaleString();
     $('community').replaceChildren(...Array.from({length:5},(_,i)=>{
@@ -41,7 +64,24 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
       const e=document.createElement('span');const c=mine?.hole_cards?.[i];
       e.className=c?'card'+(/[♥♦]/.test(c)?' red':''):'card back';e.textContent=c||'♛';return e;
     }));
-    $('turnState').textContent=hand.actor_user_id===currentUser?.id?'YOUR TURN':'WAITING';
+    const myTurn=hand.actor_user_id===currentUser?.id;
+    $('turnState').textContent=myTurn?'YOUR TURN':'WAITING';
+    setActions(myTurn);
+    if(myTurn){if(turnDuration===0||!hand.deadline_at){clearInterval(timerId);seconds=Infinity;setActions(true);updateTimer();}else startTimer(hand.deadline_at);}else{clearInterval(timerId);seconds='—';updateTimer();}
+    const {data:state}=await client.from('hand_player_state').select('street_committed,extensions_used').eq('hand_id',hand.id).eq('user_id',currentUser.id).maybeSingle();
+    const {data:betting}=await client.from('hand_betting_state').select('current_bet,min_raise').eq('hand_id',hand.id).maybeSingle();
+    const {data:mySeat}=await client.from('table_seats').select('stack').eq('table_id',id).eq('user_id',currentUser.id).maybeSingle();
+    if(mySeat)$('yourStack').textContent=Number(mySeat.stack).toLocaleString();
+    if(myTurn){
+      extensions=Math.max(0,5-Number(state?.extensions_used||0));updateTimer();
+      $('extendBtn').hidden=turnDuration===0||extensionDuration===0;
+      $('extendBtn').disabled=turnDuration===0||extensionDuration===0||extensions<=0||(extensionDuration===-1&&!hand.deadline_at);
+      $('extendBtn').textContent=extensionDuration===-1?'無制限延長':'+'+extensionDuration+'秒 延長';
+      $('callAmount').textContent=Math.max(0,Number(betting?.current_bet||0)-Number(state?.street_committed||0)).toLocaleString();
+      const range=$('raiseRange'),minimum=Number(betting?.current_bet||0)+Number(betting?.min_raise||200);
+      range.min=String(minimum);range.max=String(Math.max(minimum,Number(mySeat?.stack||0)+Number(state?.street_committed||0)));
+      range.value=String(minimum);$('raiseValue').textContent=minimum.toLocaleString();
+    }
   };
   const loadSeats=async()=>{
     const id=tableSelect.value;seatList.replaceChildren();if(!id)return;await renderLiveHand();
@@ -60,13 +100,55 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
       .subscribe();
   };
   $('onlineRefreshBtn').addEventListener('click',loadLobby);
-  tableSelect.addEventListener('change',()=>{loadSeats();subscribeTable();});
+  tableSelect.addEventListener('change',()=>{updateTableTimerLabels(tablesCache.find(t=>t.id===tableSelect.value));loadSeats();subscribeTable();});
+  adminTableSelect.addEventListener('change',syncAdminTableForm);
+  const saveTableOnlineState=async(isOpen)=>{const table=tablesCache.find(t=>t.id===adminTableSelect.value);if(!table){$('adminTableSettingsStatus').textContent='対象テーブルを選択してください。';return;}const turnSeconds=Number($('adminTurnSecondsSelect').value),extensionSeconds=Number($('adminExtensionSecondsSelect').value);const btn=isOpen?$('adminOpenTableBtn'):$('adminCloseTableBtn');btn.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'set_table_open',tableId:table.id,isOpen,turnSeconds,extensionSeconds,maxEntryChips:Number(table.max_entry_chips??50000),maxRebuyChips:Number(table.max_rebuy_chips??50000)}});btn.disabled=false;if(error||data?.error){$('adminTableSettingsStatus').textContent='保存できません：'+(data?.error||error?.message);return;}await loadLobby();$('adminTableSettingsStatus').textContent=table.name+'を'+(isOpen?'オンライン':'オフライン')+'にしました。持ち時間 '+(turnSeconds===0?'無制限':turnSeconds+'秒')+' / 延長 '+(extensionSeconds===-1?'無制限':extensionSeconds+'秒');};
+  $('adminOpenTableBtn').addEventListener('click',()=>saveTableOnlineState(true));
+  $('adminCloseTableBtn').addEventListener('click',()=>saveTableOnlineState(false));
+  $('rebuyBtn').addEventListener('click',async()=>{
+    if(!currentUser){$('requestMessage').textContent='先にログインしてください。';return;}
+    if(!tableSelect.value){$('requestMessage').textContent='リバイするテーブルを選択してください。';return;}
+    const amount=Number($('rebuyAmount').value);
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'request_rebuy',tableId:tableSelect.value,amount}});
+    if(error||data?.error){$('requestMessage').textContent='リバイ申請できません：'+(data?.error||error?.message);return;}
+    $('requestMessage').textContent='リバイ申請を受け付けました。管理者の承認をお待ちください。';
+    if(profileLabel.textContent.includes('権限：admin'))await loadAdminRequests();
+  });
   $('onlineJoinBtn').addEventListener('click',async()=>{
     if(!currentUser){lobbyStatus.textContent='先にログインしてください。';return;}
     if(!tableSelect.value){lobbyStatus.textContent='参加できるテーブルがありません。';return;}
     const {data,error}=await client.functions.invoke('manage',{body:{action:'request_join',tableId:tableSelect.value,seatNo:Number($('onlineSeatSelect').value),amount:Number($('onlineJoinAmount').value)}});
     lobbyStatus.textContent=error||data?.error?'申請できません：'+(data?.error||error?.message):'参加申請を受け付けました。管理者の無料チップ承認をお待ちください。';
   });
+  window.royalPokerExtendTurn=async()=>{if(!currentHand)return;const {data,error}=await client.functions.invoke('manage',{body:{action:'extend_turn',handId:currentHand.id}});if(error||data?.error){toast('延長できません：'+(data?.error||error?.message));return;}extensions=Number(data.result.extensions_remaining);if(data.result.unlimited||!data.result.deadline_at){clearInterval(timerId);seconds=Infinity;setActions(true);$('extendBtn').disabled=true;}else startTimer(data.result.deadline_at);updateTimer();};
+  window.royalTimeoutTurn=async()=>{if(!currentHand)return;const handId=currentHand.id;const {data,error}=await client.functions.invoke('manage',{body:{action:'timeout_turn',handId}});if(error||data?.error){toast('時間切れ処理待機：'+(data?.error||error?.message));return;}if(data.result?.hand_complete){const settled=await client.functions.invoke('manage',{body:{action:'settle_hand',handId}});if(settled.error||settled.data?.error)toast('精算待機：'+(settled.data?.error||settled.error?.message));}else if(data.result?.street_complete){let moved;for(let step=0;step<4;step++){moved=await client.functions.invoke('manage',{body:{action:'advance_street',tableId:tableSelect.value}});if(moved.error||moved.data?.error||moved.data?.status==='showdown'||moved.data?.betting?.next_actor)break;}if(moved?.data?.status==='showdown'){const settled=await client.functions.invoke('manage',{body:{action:'settle_hand',handId}});if(settled.error||settled.data?.error)toast('精算待機：'+(settled.data?.error||settled.error?.message));}}await renderLiveHand();await loadSeats();};
+  window.royalPokerSubmitAction=async(pokerAction,raiseTo=0)=>{
+    if(!currentUser||!currentHand){toast('進行中のハンドがありません');return;}
+    setActions(false);
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'submit_action',handId:currentHand.id,pokerAction,raiseTo}});
+    if(error||data?.error){toast('操作できません：'+(data?.error||error?.message));await renderLiveHand();return;}
+    if($('raiseBox'))$('raiseBox').hidden=true;
+    if(data.result?.street_complete){
+      let progressed;
+      for(let step=0;step<4;step++){
+        progressed=await client.functions.invoke('manage',{body:{action:'advance_street',tableId:tableSelect.value}});
+        if(progressed.error||progressed.data?.error)break;
+        if(progressed.data?.status==='showdown'||progressed.data?.betting?.next_actor)break;
+      }
+      if(progressed?.error||progressed?.data?.error){toast('ラウンド進行待機：'+(progressed.data?.error||progressed.error?.message));}
+      else if(progressed?.data?.status==='showdown'){
+        const settled=await client.functions.invoke('manage',{body:{action:'settle_hand',handId:currentHand.id}});
+        if(settled.error||settled.data?.error)toast('精算待機：'+(settled.data?.error||settled.error?.message));
+        else toast('ショーダウン精算完了');
+      } else toast('次のラウンドへ進みました');
+    }
+    if(data.result?.hand_complete&&data.result?.winner_by_fold){
+      const settled=await client.functions.invoke('manage',{body:{action:'settle_hand',handId:currentHand.id}});
+      if(settled.error||settled.data?.error)toast('精算待機：'+(settled.data?.error||settled.error?.message));
+      else toast('フォールドにより勝者が決まりました');
+    }
+    await renderLiveHand();await loadSeats();
+  };
   $('onlineReadyBtn').addEventListener('click',async()=>{
     if(!currentUser){lobbyStatus.textContent='先にログインしてください。';return;}
     if(!tableSelect.value){lobbyStatus.textContent='テーブルを選択してください。';return;}
@@ -79,15 +161,110 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
       else {lobbyStatus.textContent=started.data.message;await renderLiveHand();}
     }
   });
-  const refresh=async(session)=>{\n    currentUser=session?.user||null;\n    if(session?.user){await loadLobby();subscribeTable();}
-    if(!session?.user){profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;return;}
+  const loadAdminRequests=async()=>{
+    adminList.replaceChildren();adminQuickRequestsList.replaceChildren();adminStatus.textContent='申請を読み込み中…';$('adminQuickStatus').textContent='申請を読み込み中…';
+    const [joins,rebuys]=await Promise.all([
+      client.from('join_requests').select('id,requested_seat_no,requested_chips,allocated_chips,requested_at,profiles(display_name),tables(name)').in('status',['queued','funded']).order('requested_at'),
+      client.from('rebuy_requests').select('id,amount,requested_at,profiles(display_name),tables(name)').eq('status','pending').order('requested_at')
+    ]);
+    if(joins.error||rebuys.error){adminStatus.textContent='申請取得エラー：'+(joins.error?.message||rebuys.error?.message);return;}
+    const addRow=(title,detail,actions)=>{
+      for(const target of [adminList,adminQuickRequestsList]){
+        const row=document.createElement('div');row.className='rule-row';
+        const heading=document.createElement('strong');heading.textContent=title;row.appendChild(heading);
+        const info=document.createElement('p');info.className='micro';info.textContent=detail;row.appendChild(info);
+        const controls=document.createElement('div');controls.className='auth-actions';actions(controls);row.appendChild(controls);target.appendChild(row);
+      }
+    };
+    (joins.data||[]).forEach(request=>addRow('参加申請：'+(request.profiles?.display_name||'Player'),(request.tables?.name||'テーブル')+' / Seat '+request.requested_seat_no+' / '+(request.status==='funded'?'チップ配布済み':'承認待ち'),controls=>{
+      if(request.status==='funded'){const done=document.createElement('span');done.className='micro';done.textContent='次のハンド開始時に着席予定';controls.appendChild(done);return;}
+      const amountLabel=document.createElement('label');amountLabel.className='micro';amountLabel.textContent='付与チップ数（申請 '+Number(request.requested_chips).toLocaleString()+'）';
+      const amountInput=document.createElement('input');amountInput.type='number';amountInput.min='5000';amountInput.max='50000';amountInput.step='5000';amountInput.value=String(request.requested_chips);amountInput.setAttribute('aria-label','管理者が承認する付与チップ数');amountLabel.appendChild(amountInput);controls.appendChild(amountLabel);
+      const grant=document.createElement('button');grant.className='gold-btn';grant.textContent='この金額で承認';
+      grant.addEventListener('click',async()=>{const chips=Number(amountInput.value);if(!Number.isSafeInteger(chips)||chips<5000||chips>50000||chips%5000!==0){adminStatus.textContent='付与額は5,000〜50,000の5,000刻みで入力してください。';return;}grant.disabled=true;amountInput.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'grant_free_chips',requestId:request.id,chips}});if(error||data?.error){adminStatus.textContent='承認できません：'+(data?.error||error?.message);grant.disabled=false;amountInput.disabled=false;return;}await loadAdminRequests();await loadLobby();});controls.appendChild(grant);
+    }));
+    (rebuys.data||[]).forEach(request=>addRow('リバイ申請：'+(request.profiles?.display_name||'Player'),'希望額 '+Number(request.amount).toLocaleString()+' chips',controls=>{
+      const amountLabel=document.createElement('label');amountLabel.className='micro';amountLabel.textContent='承認するリバイ額';
+      const amountInput=document.createElement('input');amountInput.type='number';amountInput.min='5000';amountInput.max='50000';amountInput.step='5000';amountInput.value=String(request.amount);amountInput.setAttribute('aria-label','管理者が承認するリバイ額');amountLabel.appendChild(amountInput);controls.appendChild(amountLabel);
+      for(const accepted of [true,false]){const button=document.createElement('button');button.className=accepted?'gold-btn':'outline-btn';button.textContent=accepted?'この金額で承認':'拒否';
+        button.addEventListener('click',async()=>{const approvedAmount=Number(amountInput.value);if(accepted&&(!Number.isSafeInteger(approvedAmount)||approvedAmount<5000||approvedAmount>50000||approvedAmount%5000!==0)){adminStatus.textContent='リバイ承認額は5,000〜50,000の5,000刻みで入力してください。';return;}button.disabled=true;amountInput.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'decide_rebuy',requestId:request.id,accepted,approvedAmount:accepted?approvedAmount:null}});if(error||data?.error){adminStatus.textContent='処理できません：'+(data?.error||error?.message);button.disabled=false;amountInput.disabled=false;return;}await loadAdminRequests();await loadLobby();});controls.appendChild(button);}
+    }));
+    adminStatus.textContent='参加申請 '+(joins.data||[]).length+'件 / リバイ申請 '+(rebuys.data||[]).length+'件';
+    $('adminQuickStatus').textContent='参加 '+(joins.data||[]).length+'件 / リバイ '+(rebuys.data||[]).length+'件';
+  };
+  $('refreshRequestsBtn').addEventListener('click',loadAdminRequests);
+  $('adminQuickRefreshBtn').addEventListener('click',loadAdminRequests);
+  $('adminToolsToggleBtn').addEventListener('click',()=>{const body=$('adminToolsBody');body.hidden=!body.hidden;$('adminToolsToggleBtn').textContent=body.hidden?'管理者ツール':'管理者ツールを閉じる';});
+  let adminPeekVisible=false;
+  $('adminPeekToggleBtn').addEventListener('click',async()=>{
+    if(adminPeekVisible){adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();$('adminPeekToggleBtn').textContent='全カード確認を表示';return;}
+    if(!currentUser)return;
+    $('adminPeekToggleBtn').disabled=true;$('adminQuickStatus').textContent='カード情報を取得中…';
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_view_hand_cards',tableId:tableSelect.value||undefined}});
+    $('adminPeekToggleBtn').disabled=false;
+    if(error||data?.error){$('adminQuickStatus').textContent='カードを取得できません：'+(data?.error||error?.message);return;}
+    if(!data.hand){$('adminQuickStatus').textContent=data.message||'進行中のハンドはありません。';return;}
+    adminPeekVisible=true;$('adminQuickCards').hidden=false;$('adminQuickCards').replaceChildren();
+    const line=(label,cards)=>{const p=document.createElement('p');p.className='micro';p.textContent=label+'：'+(Array.isArray(cards)&&cards.length?cards.join('　'):'なし');$('adminQuickCards').appendChild(p);};
+    $('adminQuickStatus').textContent='HAND #'+data.hand.handNo+' / '+data.hand.status+' — 管理者専用表示';
+    line('公開済みコミュニティ',data.communityCards);line('未来のコミュニティ（フロップ・ターン・リバー）',data.futureCommunityCards);
+    (data.players||[]).forEach((p,i)=>line(p.displayName||('Player '+(i+1)),p.cards));
+    $('adminPeekToggleBtn').textContent='全カード確認を隠す';
+  });
+  const loadSettings=async()=>{
+    const {data,error}=await client.from('game_settings').select('small_blind,big_blind,rake_basis_points').eq('id',true).maybeSingle();
+    if(error){$('blindStatus').textContent='設定取得エラー：'+error.message;return;}
+    if(!data)return;
+    $('smallBlindInput').value=data.small_blind;$('bigBlindInput').value=data.big_blind;
+    $('rakePercentInput').value=(Number(data.rake_basis_points)/100).toFixed(2).replace(/\.?0+$/,'');
+    const label=Number(data.small_blind).toLocaleString()+' / '+Number(data.big_blind).toLocaleString();
+    $('blindDisplay').textContent=label;$('rulesBlindDisplay').textContent=label;
+    $('blindStatus').textContent='サーバー保存済み：'+label+' / レーキ '+(Number(data.rake_basis_points)/100)+'%';
+  };
+  $('saveBlindBtn').addEventListener('click',async()=>{
+    if(!currentUser){$('blindStatus').textContent='管理者ログインが必要です。';return;}
+    const small=Number($('smallBlindInput').value),big=Number($('bigBlindInput').value),rakePercent=Number($('rakePercentInput').value);
+    if(!Number.isSafeInteger(small)||!Number.isSafeInteger(big)||small<1||big<=small){$('blindStatus').textContent='入力エラー：SBは1以上、BBはSBより大きい整数にしてください。';return;}
+    if(!Number.isFinite(rakePercent)||rakePercent<0||rakePercent>10){$('blindStatus').textContent='レーキ率は0〜10%で入力してください。';return;}
+    const rakeBasisPoints=Math.round(rakePercent*100);
+    $('saveBlindBtn').disabled=true;
+    const {error}=await client.functions.invoke('manage',{body:{action:'update_settings',smallBlind:small,bigBlind:big,rakeBasisPoints}});
+    $('saveBlindBtn').disabled=false;
+    if(error){$('blindStatus').textContent='保存できません：'+error.message;return;}
+    await loadSettings();toast('ブラインド設定を保存しました');
+  });
+  $('adminViewCardsBtn').addEventListener('click',async()=>{
+    if(!currentUser){$('adminCardsStatus').textContent='管理者ログインが必要です。';return;}
+    const button=$('adminViewCardsBtn');button.disabled=true;$('adminCardsStatus').textContent='サーバーから管理者専用カード情報を取得中…';$('adminCardsResult').replaceChildren();
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_view_hand_cards'}});button.disabled=false;
+    if(error||data?.error){$('adminCardsStatus').textContent='取得できません：'+(data?.error||error?.message);return;}
+    if(!data.hand){$('adminCardsStatus').textContent=data.message||'進行中のハンドはありません。';return;}
+    const makeLine=(label,cards)=>{const row=document.createElement('p');row.className='micro';row.textContent=label+'：'+(Array.isArray(cards)&&cards.length?cards.join('　'):'未公開');$('adminCardsResult').appendChild(row);};
+    $('adminCardsStatus').textContent='HAND #'+data.hand.handNo+' / '+data.hand.status+'（管理者専用）';
+    makeLine('公開済みコミュニティ',data.communityCards);makeLine('未来のコミュニティ',data.futureCommunityCards);
+    (data.players||[]).forEach((player,index)=>makeLine(player.displayName||('Player '+(index+1)),player.cards));
+  });
+  const refresh=async(session)=>{
+    currentUser=session?.user||null;
+    if(session?.user){await loadLobby();subscribeTable();}
+    if(!session?.user){hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;adminPeekVisible=false;$('adminQuickCards').hidden=true;$('adminQuickCards').replaceChildren();return;}
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
     if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
     profileLabel.textContent='ログイン中：'+(data?.display_name||session.user.email)+' / 権限：'+(data?.role||'未作成');
-    setStatus('Supabaseにログインしています。');
+    const {data:consent}=await client.from('terms_consents').select('id').eq('user_id',session.user.id).eq('terms_version',TERMS_VERSION).eq('accepted',true).maybeSingle();
+    hasTermsConsent=!!consent;
+    if(!hasTermsConsent && session.user.user_metadata?.royal_terms_version===TERMS_VERSION && session.user.user_metadata?.royal_terms_accepted===true){
+      const saved=await client.functions.invoke('manage',{body:{action:'record_consent',termsVersion:TERMS_VERSION,accepted:true}});
+      hasTermsConsent=!saved.error&&!saved.data?.error;
+    }
+    if(hasTermsConsent){termsPanel.hidden=true;setStatus('Supabaseにログインしています。');}
+    else {showTermsPanel();setStatus('本サービスの利用開始前に、初回利用規約への同意が必要です。');}
     adminCard.hidden=data?.role!=='admin';
-    if(data?.role==='admin') await loadAdminRequests();
+    adminSettingsCard.hidden=data?.role!=='admin';
+    adminTableCard.hidden=data?.role!=='admin';
+    $('adminQuickTools').hidden=data?.role!=='admin';
+    if(data?.role==='admin'){await loadSettings();if(typeof loadAdminRequests==='function') await loadAdminRequests();}
   };
   signIn.addEventListener('click',async()=>{
     const email=$('authEmail').value.trim(),password=$('authPassword').value;
@@ -100,13 +277,15 @@ $('saveBlindBtn').addEventListener('click',()=>{const small=Number($('smallBlind
   });
   signUp.addEventListener('click',async()=>{
     const email=$('authEmail').value.trim(),password=$('authPassword').value,display_name=$('authDisplayName').value.trim()||'Player';
+    if(termsPanel.hidden){showTermsPanel();setStatus('登録前に規約全文を確認し、同意欄にチェックしてください。');return;}
+    if(!termsCheckbox.checked){setStatus('規約全文を確認し、同意欄にチェックしてください。');return;}
     if(!email||password.length<8){setStatus('メールアドレスと8文字以上のパスワードを入力してください。');return;}
     signUp.disabled=true;setStatus('アカウント作成中…');
-    const {data,error}=await client.auth.signUp({email,password,options:{data:{display_name}}});
+    const {data,error}=await client.auth.signUp({email,password,options:{data:{display_name,royal_terms_version:TERMS_VERSION,royal_terms_accepted:true}}});
     signUp.disabled=false;
     if(error){setStatus('登録できません：'+error.message);return;}
-    if(!data.session){setStatus('確認メールを送信しました。メール内のリンクで認証してからログインしてください。');return;}
-    await refresh(data.session);
+    if(!data.session){setStatus('確認メールを送信しました。メール認証後にログインすると、今回の同意が保存されます。');return;}
+    const saved=await recordTermsConsent();if(saved)await refresh(data.session);
   });
   signOut.addEventListener('click',async()=>{const {error}=await client.auth.signOut();if(error){setStatus('ログアウトできません：'+error.message);return;}profileLabel.textContent='未ログイン';setStatus('ログアウトしました。');});
   const {data:{session}}=await client.auth.getSession();await refresh(session);
