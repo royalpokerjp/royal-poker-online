@@ -38,7 +38,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(previous&&[...tableSelect.options].some(o=>o.value===previous))tableSelect.value=previous;
     if(!tableSelect.options.length){const o=document.createElement('option');o.value='';o.textContent='現在オープン中のテーブルはありません';tableSelect.appendChild(o);}
     const selected=tablesCache.find(t=>t.id===tableSelect.value);
-    if(selected){updateTableTimerLabels(selected);$('onlineJoinAmount').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_entry_chips));$('onlineSeatSelect').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_players));}
+    if(selected){updateTableTimerLabels(selected);$('onlineJoinAmount').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_entry_chips));$('rebuyAmount').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_rebuy_chips));$('onlineSeatSelect').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_players));}
     await loadSeats();
   };
   const renderLiveHand=async()=>{
@@ -100,6 +100,15 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const saveTableOnlineState=async(isOpen)=>{const table=tablesCache.find(t=>t.id===adminTableSelect.value);if(!table){$('adminTableSettingsStatus').textContent='対象テーブルを選択してください。';return;}const turnSeconds=Number($('adminTurnSecondsSelect').value),extensionSeconds=Number($('adminExtensionSecondsSelect').value);const btn=isOpen?$('adminOpenTableBtn'):$('adminCloseTableBtn');btn.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'set_table_open',tableId:table.id,isOpen,turnSeconds,extensionSeconds,maxEntryChips:Number(table.max_entry_chips??50000),maxRebuyChips:Number(table.max_rebuy_chips??50000)}});btn.disabled=false;if(error||data?.error){$('adminTableSettingsStatus').textContent='保存できません：'+(data?.error||error?.message);return;}await loadLobby();$('adminTableSettingsStatus').textContent=table.name+'を'+(isOpen?'オンライン':'オフライン')+'にしました。持ち時間 '+(turnSeconds===0?'無制限':turnSeconds+'秒')+' / 延長 '+(extensionSeconds===-1?'無制限':extensionSeconds+'秒');};
   $('adminOpenTableBtn').addEventListener('click',()=>saveTableOnlineState(true));
   $('adminCloseTableBtn').addEventListener('click',()=>saveTableOnlineState(false));
+  $('rebuyBtn').addEventListener('click',async()=>{
+    if(!currentUser){$('requestMessage').textContent='先にログインしてください。';return;}
+    if(!tableSelect.value){$('requestMessage').textContent='リバイするテーブルを選択してください。';return;}
+    const amount=Number($('rebuyAmount').value);
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'request_rebuy',tableId:tableSelect.value,amount}});
+    if(error||data?.error){$('requestMessage').textContent='リバイ申請できません：'+(data?.error||error?.message);return;}
+    $('requestMessage').textContent='リバイ申請を受け付けました。管理者の承認をお待ちください。';
+    if(profileLabel.textContent.includes('権限：admin'))await loadAdminRequests();
+  });
   $('onlineJoinBtn').addEventListener('click',async()=>{
     if(!currentUser){lobbyStatus.textContent='先にログインしてください。';return;}
     if(!tableSelect.value){lobbyStatus.textContent='参加できるテーブルがありません。';return;}
