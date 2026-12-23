@@ -116,6 +116,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const recordTermsConsent=async()=>{const button=$('acceptTermsBtn');if(!termsCheckbox.checked){setStatus('規約全文を確認し、同意欄にチェックしてください。');return false;}button.disabled=true;button.textContent='同意を保存しています…';setStatus('利用規約への同意をSupabaseに保存しています…');try{const {data,error}=await client.functions.invoke('manage',{body:{action:'record_consent',termsVersion:TERMS_VERSION,accepted:true}});if(error||data?.error){setStatus('同意を保存できません：'+(data?.error||error?.message||'サーバーエラー'));return false;}hasTermsConsent=true;termsPanel.hidden=true;setStatus('規約への同意を保存しました。ROYAL POKERをご利用いただけます。');await refresh(await client.auth.getSession().then(x=>x.data.session));return true;}catch(error){setStatus('同意の保存に失敗しました：'+(error?.message||String(error)));return false;}finally{button.disabled=false;button.textContent='規約に同意して利用開始';}};
   $('acceptTermsBtn').addEventListener('click',recordTermsConsent);
   const tableSelect=$('onlineTableSelect'), seatList=$('onlineSeatList'), lobbyStatus=$('onlineLobbyStatus'), adminTableSelect=$('adminTableSelect'), adminQuickRequestsList=$('adminQuickRequestsList');
+  const syncJoinButtonLabel=()=>{$('onlineJoinBtn').textContent=isAdminUser?'参加':((approvedJoinTableId&&tableSelect.value===approvedJoinTableId)||(seatedTableIdForUser&&tableSelect.value===seatedTableIdForUser)?'参加':'この席に参加申請');};
   const syncAdminTableForm=()=>{const t=tablesCache.find(x=>x.id===adminTableSelect.value);if(!t)return;$('adminTurnSecondsSelect').value=String(t.turn_seconds??20);$('adminExtensionSecondsSelect').value=String(t.extension_seconds??20);$('adminTableSettingsStatus').textContent=t.name+'：'+(t.is_open?'オンライン':'オフライン')+' / 持ち時間 '+(Number(t.turn_seconds)===0?'無制限':t.turn_seconds+'秒')+' / 延長 '+(Number(t.extension_seconds)===-1?'無制限':t.extension_seconds+'秒');};
   const updateTableTimerLabels=(t)=>{if(!t)return;turnDuration=Number(t.turn_seconds??20);extensionDuration=Number(t.extension_seconds??20);$('rulesTurnTime').textContent=turnDuration===0?'無制限':turnDuration+'秒';$('rulesExtensionTime').textContent=extensionDuration===-1?'無制限（そのターンの時間制限解除）':extensionDuration===0?'0秒（延長なし）':extensionDuration+'秒（最大5回）';$('timer').textContent=turnDuration===0?'∞':String(turnDuration);$('extendBtn').textContent=extensionDuration===-1?'無制限延長':extensionDuration===0?'延長なし':'+'+extensionDuration+'秒 延長';};
   const loadLobby=async()=>{
@@ -258,7 +259,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     await loadSeats();
   });
   $('rebuyBtn').addEventListener('click',openRebuyDialog);
-  const syncJoinButtonLabel=()=>{$('onlineJoinBtn').textContent=isAdminUser?'参加':((approvedJoinTableId&&tableSelect.value===approvedJoinTableId)||(seatedTableIdForUser&&tableSelect.value===seatedTableIdForUser)?'参加':'この席に参加申請');};
+
   const enterAndReady=async()=>{
     tableEntryRequested=true;setScreen('table');
     $('onlineReadyBtn').hidden=false;$('onlineReadyBtn').disabled=true;$('onlineReadyBtn').textContent='参加準備中…';
