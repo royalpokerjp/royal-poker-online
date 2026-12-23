@@ -227,7 +227,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(error||data?.error){tableEntryRequested=false;btn.disabled=false;lobbyStatus.textContent='参加できません：'+(data?.message||data?.error||error?.message);return;}
     if(data?.already_seated){btn.disabled=false;lobbyStatus.textContent=data.message;await loadSeats();return;}
     if(isAdminUser){
-      const requestId=data?.request?.id||data?.requestId||data?.id;
+      const requestId=typeof data?.request==='string'?data.request:(data?.request?.id||data?.requestId||data?.id);
       if(!requestId){tableEntryRequested=false;btn.disabled=false;lobbyStatus.textContent='参加受付はできましたが、着席情報を取得できません。更新して確認してください。';return;}
       const funded=await client.functions.invoke('manage',{body:{action:'grant_free_chips',requestId,chips:amount}});
       if(funded.error||funded.data?.error){tableEntryRequested=false;btn.disabled=false;lobbyStatus.textContent='管理者の直接参加に失敗しました：'+(funded.data?.error||funded.error?.message);return;}
