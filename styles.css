@@ -949,3 +949,11 @@ body[data-screen="table"] .game-layout { display:flex; }
 .admin-lobby-tools .auth-actions { flex-wrap:wrap; }
 .admin-lobby-tools button { min-height:42px; }
 @media(max-width:600px){ .admin-lobby-tools { padding:12px; margin-top:18px; } .admin-lobby-tools .auth-grid { grid-template-columns:1fr; } }
+
+/* Admin controls belong to the lobby screen and must override older generic admin-card hiding rules. */
+body[data-screen="lobby"] #adminLobbyTools:not([hidden]) .admin-card:not([hidden]) {
+  display:block !important;
+}
+body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
+  display:block !important;
+}
