@@ -426,7 +426,17 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
   });
   const refresh=async(session)=>{
     currentUser=session?.user||null;
-    if(session?.user){await loadLobby();subscribeTable();}
+    if(session?.user){
+      signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
+      setStatus('ログインを確認しました。テーブル情報を読み込んでいます…');
+      try{
+        await Promise.race([loadLobby(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('テーブル情報の読み込みがタイムアウトしました。通信状態を確認して再読み込みしてください。')),10000))]);
+        subscribeTable();
+      }catch(loadError){
+        setStatus('ログイン済みですが、テーブル情報を読み込めません：'+(loadError?.message||loadError));
+        setScreen('lobby');
+      }
+    }
     if(!session?.user){isAdminUser=false;approvedJoinTableId=null;seatedTableIdForUser=null;tableEntryRequested=false;setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminLobbyTools').hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;clearAdminPeek();return;}
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
@@ -471,6 +481,12 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
     await recordTermsConsent();
   });
   signOut.addEventListener('click',async()=>{const {error}=await client.auth.signOut();if(error){setStatus('ログアウトできません：'+error.message);return;}profileLabel.textContent='未ログイン';setStatus('ログアウトしました。');});
-  const {data:{session}}=await client.auth.getSession();await refresh(session);
   client.auth.onAuthStateChange((_event,nextSession)=>{setTimeout(()=>{refresh(nextSession).catch(error=>{setStatus('ログイン後の読み込みに失敗しました：'+(error?.message||error));});},0);});
+  try{
+    const sessionResult=await Promise.race([client.auth.getSession(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('認証サーバーへの接続がタイムアウトしました。通信状態を確認して再読み込みしてください。')),10000))]);
+    await refresh(sessionResult.data?.session||null);
+  }catch(authError){
+    setStatus('認証状態を確認できません：'+(authError?.message||authError)+' ログインボタンから再試行できます。');
+    setScreen('login');
+  }
 })();
