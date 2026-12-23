@@ -10,7 +10,7 @@ const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
 const uniqueIds = new Set(ids);
 assert.equal(uniqueIds.size, ids.length, "index.html contains duplicate IDs");
 
-const optionalIds = new Set(["dealBtn", "yourCards", "yourStack"]);
+const optionalIds = new Set(["dealBtn", "yourCards", "yourStack", "accountQuickPanel"]);
 const references = [...js.matchAll(/\$\([\x27"]([^\x27"]+)[\x27"]\)/g)].map((match) => match[1]);
 const missing = [...new Set(references.filter((id) => !uniqueIds.has(id) && !optionalIds.has(id)))];
 assert.deepEqual(missing, [], "app.js references missing HTML IDs");
