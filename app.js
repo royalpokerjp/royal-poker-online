@@ -28,8 +28,6 @@ if($('profileMenuBtn'))$('profileMenuBtn').addEventListener('click',()=>{$('tabl
 if($('extendBtn'))$('extendBtn').addEventListener('click',async()=>{if(!window.royalPokerExtendTurn){toast('ログインしてテーブルに参加してください');return}await window.royalPokerExtendTurn()});
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 (async function initRoyalAuth(){
-  const status=$('authStatus'), profileLabel=$('authProfile'), signIn=$('signInBtn'), signUp=$('signUpBtn'), signOut=$('signOutBtn');
-  const setStatus=(message)=>{status.textContent=message;};
   if(!window.supabase?.createClient || !window.ROYAL_POKER_SUPABASE_URL || !window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY){
     setStatus('Supabase設定を読み込めません。ページを再読み込みしてください。'); return;
   }
