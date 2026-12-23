@@ -937,3 +937,15 @@ body[data-screen="table"] .game-layout { display:flex; }
   body::before { content:"ROYAL POKERは縦画面専用です。スマートフォンを縦向きにしてください。"; position:fixed; z-index:99999; inset:0; display:flex; align-items:center; justify-content:center; padding:32px; text-align:center; color:#d8b56a; background:#080808; font-size:18px; font-weight:700; }
   body > * { visibility:hidden!important; }
 }
+
+
+/* Admin lobby dashboard: visible only to admin accounts */
+.admin-lobby-tools { margin-top:22px; padding:16px; border:1px solid rgba(212,175,90,.42); border-radius:16px; background:linear-gradient(145deg,rgba(34,27,13,.72),rgba(10,10,10,.96)); }
+.admin-lobby-tools > h2 { margin:6px 0 8px; color:#e5c477; }
+.admin-lobby-tools > .info-card { margin:14px 0 0; }
+.admin-lobby-tools #adminTableSettingsCard .admin-panel-close { display:none; }
+.admin-lobby-tools #adminRequestsCard { display:block; }
+.admin-lobby-tools .rule-row { margin-top:10px; }
+.admin-lobby-tools .auth-actions { flex-wrap:wrap; }
+.admin-lobby-tools button { min-height:42px; }
+@media(max-width:600px){ .admin-lobby-tools { padding:12px; margin-top:18px; } .admin-lobby-tools .auth-grid { grid-template-columns:1fr; } }
