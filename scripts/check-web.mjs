@@ -15,7 +15,7 @@ const references = [...js.matchAll(/\$\([\x27"]([^\x27"]+)[\x27"]\)/g)].map((mat
 const missing = [...new Set(references.filter((id) => !uniqueIds.has(id) && !optionalIds.has(id)))];
 assert.deepEqual(missing, [], "app.js references missing HTML IDs");
 
-assert.match(js, /const refresh=async\(session\)=>\{/);
+assert.match(js, /(?:const refresh=async|async function refresh)\(session\)\s*=>?\s*\{/);
 assert.equal(js.includes("\\n    currentUser"), false, "auth refresh contains escaped source newlines");
 assert.match(bettingSql, /street_committed<\(select current_bet from public\.hand_betting_state/);
 assert.doesNotMatch(bettingSql, /pending_count[\s\S]{0,300}street_committed<b\.current_bet/);
