@@ -23,17 +23,13 @@ document.querySelectorAll('[data-game-tab]').forEach(b=>b.addEventListener('clic
  else if(tab==='history'){window.showStackHistoryDialog?.();}
 }));
 
+$('accountQuickPanel')?.addEventListener('click',event=>{if(event.target.id==='accountQuickPanel')event.currentTarget.hidden=true;});
+$('accountQuickPanel')?.querySelector('.account-quick-close')?.addEventListener('click',()=>{$('accountQuickPanel').hidden=true;});
+$('accountQuickLogout')?.addEventListener('click',()=>{$('accountQuickPanel').hidden=true;$('signOutBtn')?.click();});
 if($('profileMenuBtn'))$('profileMenuBtn').addEventListener('click',()=>{
- let panel=$('accountQuickPanel');
- if(!panel){
-  panel=document.createElement('div');panel.id='accountQuickPanel';panel.className='account-quick-panel';
-  panel.innerHTML='<div class="account-quick-card"><button type="button" class="account-quick-close" aria-label="閉じる">×</button><div class="eyebrow">ROYAL ACCOUNT</div><h2>アカウント</h2><p id="accountQuickStatus" class="micro"></p><button type="button" id="accountQuickLogout" class="outline-btn">ログアウト</button></div>';
-  document.body.appendChild(panel);
-  panel.addEventListener('click',event=>{if(event.target===panel)panel.hidden=true;});
-  panel.querySelector('.account-quick-close').addEventListener('click',()=>panel.hidden=true);
-  panel.querySelector('#accountQuickLogout').addEventListener('click',()=>{panel.hidden=true;$('signOutBtn')?.click();});
- }
- panel.querySelector('#accountQuickStatus').textContent=$('authProfile')?.textContent||'ログイン状態を確認できません';
+ const panel=$('accountQuickPanel');
+ if(!panel){setStatus('アカウント画面を読み込めません。再読み込みしてください。');return;}
+ $('accountQuickStatus').textContent=$('authProfile')?.textContent||'ログイン状態を確認できません';
  panel.hidden=false;
 });
 
@@ -494,12 +490,13 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
     if(hasTermsConsent){termsPanel.hidden=true;setStatus('Supabaseにログインしています。');setScreen('lobby');}
     else {showTermsPanel();setStatus('本サービスの利用開始前に、初回利用規約への同意が必要です。');setScreen('login');}
     if(hasTermsConsent)await loadSeats();
-    adminCard.hidden=data?.role!=='admin';
-    adminSettingsCard.hidden=data?.role!=='admin';
-    adminTableCard.hidden=data?.role!=='admin';
-    $('adminLobbyTools').hidden=!(data?.role==='admin' && document.body.dataset.screen==='lobby');
-    $('adminQuickTools').hidden=data?.role!=='admin';
-    if(data?.role==='admin'){await loadSettings();if(typeof loadAdminRequests==='function') await loadAdminRequests();}
+    adminCard.hidden=!isAdminUser;
+    adminSettingsCard.hidden=!isAdminUser;
+    adminTableCard.hidden=!isAdminUser;
+    $('adminLobbyTools').hidden=!(isAdminUser && document.body.dataset.screen==='lobby');
+    $('adminQuickTools').hidden=!isAdminUser;
+    syncJoinButtonLabel();
+    if(isAdminUser){await loadSettings();if(typeof loadAdminRequests==='function') await loadAdminRequests();}
   };
   client.auth.onAuthStateChange((_event,nextSession)=>{setTimeout(()=>{refresh(nextSession).catch(error=>{setStatus('ログイン後の読み込みに失敗しました：'+(error?.message||error));});},0);});
   try{
