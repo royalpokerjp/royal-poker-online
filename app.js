@@ -380,7 +380,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const refresh=async(session)=>{
     currentUser=session?.user||null;
     if(session?.user){await loadLobby();subscribeTable();}
-    if(!session?.user){tableEntryRequested=false;setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;clearAdminPeek();return;}
+    if(!session?.user){tableEntryRequested=false;setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminLobbyTools').hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;clearAdminPeek();return;}
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
     if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
