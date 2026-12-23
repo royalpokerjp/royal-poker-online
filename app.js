@@ -35,7 +35,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const client=window.supabase.createClient(window.ROYAL_POKER_SUPABASE_URL,window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY);
   window.royalPokerClient=client;
   const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
-  let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, hasTermsConsent=false;
+  let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, hasTermsConsent=false, isAdminUser=false;
   const TERMS_VERSION='2026-12-23-v1';
   let tableEntryRequested=false;
   const setScreen=(screen)=>{
@@ -380,11 +380,11 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const refresh=async(session)=>{
     currentUser=session?.user||null;
     if(session?.user){await loadLobby();subscribeTable();}
-    if(!session?.user){tableEntryRequested=false;setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminLobbyTools').hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;clearAdminPeek();return;}
+    if(!session?.user){isAdminUser=false;tableEntryRequested=false;setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminLobbyTools').hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;clearAdminPeek();return;}
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
     if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
-    profileLabel.textContent='ログイン中：'+(data?.display_name||session.user.email)+' / 権限：'+(data?.role||'未作成');
+    isAdminUser=data?.role==='admin';\n    profileLabel.textContent='ログイン中：'+(data?.display_name||session.user.email)+' / 権限：'+(data?.role||'未作成');
     const {data:consent}=await client.from('terms_consents').select('id').eq('user_id',session.user.id).eq('terms_version',TERMS_VERSION).eq('accepted',true).maybeSingle();
     hasTermsConsent=!!consent;
     if(!hasTermsConsent && session.user.user_metadata?.royal_terms_version===TERMS_VERSION && session.user.user_metadata?.royal_terms_accepted===true){
