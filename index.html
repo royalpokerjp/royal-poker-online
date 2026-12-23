@@ -91,7 +91,7 @@
   if(!loaded)throw new Error('Supabaseライブラリを読み込めません');
   if(status)status.textContent='認証設定を読み込んでいます…';
   await loadScript('./supabase-config.js');
-  await loadScript('./app.js?v=20261223-9');
+  await loadScript('./app.js?v=20261223-10');
 
  }catch(error){
   if(status)status.textContent='認証システムを読み込めませんでした。Safariで開き直してください。詳細：'+error.message;
