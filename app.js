@@ -23,7 +23,19 @@ document.querySelectorAll('[data-game-tab]').forEach(b=>b.addEventListener('clic
  else if(tab==='history'){window.showStackHistoryDialog?.();}
 }));
 
-if($('profileMenuBtn'))$('profileMenuBtn').addEventListener('click',()=>{$('tableMenuPanel').hidden=false;$('topMenu').setAttribute('aria-expanded','true');});
+if($('profileMenuBtn'))$('profileMenuBtn').addEventListener('click',()=>{
+ let panel=$('accountQuickPanel');
+ if(!panel){
+  panel=document.createElement('div');panel.id='accountQuickPanel';panel.className='account-quick-panel';
+  panel.innerHTML='<div class="account-quick-card"><button type="button" class="account-quick-close" aria-label="閉じる">×</button><div class="eyebrow">ROYAL ACCOUNT</div><h2>アカウント</h2><p id="accountQuickStatus" class="micro"></p><button type="button" id="accountQuickLogout" class="outline-btn">ログアウト</button></div>';
+  document.body.appendChild(panel);
+  panel.addEventListener('click',event=>{if(event.target===panel)panel.hidden=true;});
+  panel.querySelector('.account-quick-close').addEventListener('click',()=>panel.hidden=true);
+  panel.querySelector('#accountQuickLogout').addEventListener('click',()=>{panel.hidden=true;$('signOutBtn')?.click();});
+ }
+ panel.querySelector('#accountQuickStatus').textContent=$('authProfile')?.textContent||'ログイン状態を確認できません';
+ panel.hidden=false;
+});
 
 if($('extendBtn'))$('extendBtn').addEventListener('click',async()=>{if(!window.royalPokerExtendTurn){toast('ログインしてテーブルに参加してください');return}await window.royalPokerExtendTurn()});
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
