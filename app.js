@@ -35,6 +35,38 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   }
   const client=window.supabase.createClient(window.ROYAL_POKER_SUPABASE_URL,window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY);
   window.royalPokerClient=client;
+  const status=$('authStatus'), profileLabel=$('authProfile'), signIn=$('signInBtn'), signUp=$('signUpBtn'), signOut=$('signOutBtn');
+  const setStatus=(message)=>{if(status)status.textContent=message;};
+  // Bind authentication controls immediately so later lobby setup cannot leave the login button inert.
+  signIn.addEventListener('click',async()=>{
+    const email=$('authEmail').value.trim(),password=$('authPassword').value;
+    if(!email||!password){setStatus('メールアドレスとパスワードを入力してください。');return;}
+    signIn.disabled=true;setStatus('ログイン中…');
+    try{
+      const {data,error}=await client.auth.signInWithPassword({email,password});
+      if(error)throw error;
+      setStatus('ログインしました。アカウント情報を読み込んでいます…');
+      if(data?.session)await refresh(data.session);
+    }catch(error){setStatus('ログインできません：'+(error?.message||String(error)));}
+    finally{signIn.disabled=false;}
+  });
+  signUp.addEventListener('click',async()=>{
+    const email=$('authEmail').value.trim(),password=$('authPassword').value,display_name=$('authDisplayName').value.trim()||'Player';
+    if(termsPanel.hidden){showTermsPanel();setStatus('登録前に規約全文を確認し、同意欄にチェックしてください。');return;}
+    if(!termsCheckbox.checked){setStatus('規約全文を確認し、同意欄にチェックしてください。');return;}
+    if(!email||password.length<8){setStatus('メールアドレスと8文字以上のパスワードを入力してください。');return;}
+    signUp.disabled=true;setStatus('アカウント作成中…');
+    try{
+      const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:'https://royalpokerjp.github.io/royal-poker-online/',data:{display_name,royal_terms_version:TERMS_VERSION,royal_terms_accepted:true}}});
+      if(error)throw error;
+      if(!data.session){setStatus('確認メールを送信しました。メール認証後にログインしてください。');return;}
+      await recordTermsConsent();
+    }catch(error){setStatus('登録できません：'+(error?.message||String(error)));}
+    finally{signUp.disabled=false;}
+  });
+  signOut.addEventListener('click',async()=>{const {error}=await client.auth.signOut();if(error){setStatus('ログアウトできません：'+error.message);return;}profileLabel.textContent='未ログイン';setStatus('ログアウトしました。');});
+  window.addEventListener('error',event=>{if(status&&event.message)setStatus('画面エラー：'+event.message);});
+
   const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
   let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, hasTermsConsent=false, isAdminUser=false;
   const TERMS_VERSION='2026-12-23-v1';
@@ -459,28 +491,6 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
     $('adminQuickTools').hidden=data?.role!=='admin';
     if(data?.role==='admin'){await loadSettings();if(typeof loadAdminRequests==='function') await loadAdminRequests();}
   };
-  signIn.addEventListener('click',async()=>{
-    const email=$('authEmail').value.trim(),password=$('authPassword').value;
-    if(!email||!password){setStatus('メールアドレスとパスワードを入力してください。');return;}
-    signIn.disabled=true;setStatus('ログイン中…');
-    const {data,error}=await client.auth.signInWithPassword({email,password});
-    signIn.disabled=false;
-    if(error){setStatus('ログインできません：'+error.message);return;}
-    setStatus('ログインしました。アカウント情報を読み込んでいます…');
-  });
-  signUp.addEventListener('click',async()=>{
-    const email=$('authEmail').value.trim(),password=$('authPassword').value,display_name=$('authDisplayName').value.trim()||'Player';
-    if(termsPanel.hidden){showTermsPanel();setStatus('登録前に規約全文を確認し、同意欄にチェックしてください。');return;}
-    if(!termsCheckbox.checked){setStatus('規約全文を確認し、同意欄にチェックしてください。');return;}
-    if(!email||password.length<8){setStatus('メールアドレスと8文字以上のパスワードを入力してください。');return;}
-    signUp.disabled=true;setStatus('アカウント作成中…');
-    const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:'https://royalpokerjp.github.io/royal-poker-online/',data:{display_name,royal_terms_version:TERMS_VERSION,royal_terms_accepted:true}}});
-    signUp.disabled=false;
-    if(error){setStatus('登録できません：'+error.message);return;}
-    if(!data.session){setStatus('確認メールを送信しました。メール認証後にログインすると、今回の同意が保存されます。');return;}
-    await recordTermsConsent();
-  });
-  signOut.addEventListener('click',async()=>{const {error}=await client.auth.signOut();if(error){setStatus('ログアウトできません：'+error.message);return;}profileLabel.textContent='未ログイン';setStatus('ログアウトしました。');});
   client.auth.onAuthStateChange((_event,nextSession)=>{setTimeout(()=>{refresh(nextSession).catch(error=>{setStatus('ログイン後の読み込みに失敗しました：'+(error?.message||error));});},0);});
   try{
     const sessionResult=await Promise.race([client.auth.getSession(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('認証サーバーへの接続がタイムアウトしました。通信状態を確認して再読み込みしてください。')),10000))]);
