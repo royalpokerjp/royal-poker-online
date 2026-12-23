@@ -34,6 +34,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const client=window.supabase.createClient(window.ROYAL_POKER_SUPABASE_URL,window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY);
   window.royalPokerClient=client;
   const status=$('authStatus'), profileLabel=$('authProfile'), signIn=$('signInBtn'), signUp=$('signUpBtn'), signOut=$('signOutBtn');
+  if(status)status.textContent='認証状態を確認しています…';
   const setStatus=(message)=>{if(status)status.textContent=message;};
   // Bind authentication controls immediately so later lobby setup cannot leave the login button inert.
   signIn.addEventListener('click',async()=>{
