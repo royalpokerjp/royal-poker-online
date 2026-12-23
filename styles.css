@@ -957,3 +957,10 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) .admin-card:not([hidden
 body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
   display:block !important;
 }
+
+.game-info-overlay{position:fixed;inset:0;z-index:9999;background:#000c;display:flex;align-items:center;justify-content:center;padding:20px}
+.game-info-overlay[hidden]{display:none!important}.game-info-dialog{position:relative;width:min(100%,420px);max-height:80vh;overflow:auto;background:linear-gradient(145deg,#1b1913,#080808);border:1px solid #b99a54;border-radius:16px;padding:24px 18px 18px;color:#f5e9c9;box-shadow:0 20px 70px #000}
+.game-info-title{margin:0 35px 18px 0;font-family:Georgia,serif;color:#e8cd82;font-size:21px;letter-spacing:.04em}.game-info-close{position:absolute;right:12px;top:10px;width:34px;height:34px;border:1px solid #8d713b;border-radius:50%;background:#100f0b;color:#f1d58c;font-size:23px}
+.game-info-list{display:grid;gap:10px}.game-info-row{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid #4b3c22;font-size:13px}.game-info-row span{color:#b9ad93}.game-info-row strong{text-align:right;color:#f6df9e}
+.rebuy-dialog-content{display:grid;gap:14px}.rebuy-dialog-content>p{margin:0;color:#d6c9a9;font-size:13px}.rebuy-dialog-content label{display:grid;gap:8px;color:#d6c9a9;font-size:13px}
+.rebuy-dialog-select{width:100%;padding:12px;background:#090909;color:#f4e3b5;border:1px solid #94733b;border-radius:9px;font-size:16px}.rebuy-dialog-actions{display:flex;gap:10px;margin-top:6px}.rebuy-dialog-actions button{flex:1;min-height:42px}
