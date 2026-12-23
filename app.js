@@ -185,6 +185,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(!tableSelect.value)return;
     realtimeChannel=client.channel('royal-table-'+tableSelect.value)
       .on('postgres_changes',{event:'*',schema:'public',table:'table_seats',filter:'table_id=eq.'+tableSelect.value},loadSeats)
+       .on('postgres_changes',{event:'*',schema:'public',table:'join_requests',filter:'user_id=eq.'+currentUser?.id},loadLobby)
        .on('postgres_changes',{event:'*',schema:'public',table:'hands',filter:'table_id=eq.'+tableSelect.value},()=>{loadSeats();renderLiveHand();})
       .subscribe();
   };
