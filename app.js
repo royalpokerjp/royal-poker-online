@@ -268,26 +268,24 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(!currentUser){lobbyStatus.textContent='先にログインしてください。';return;}
     if(!tableSelect.value){lobbyStatus.textContent='参加できるテーブルがありません。';return;}
     const btn=$('onlineJoinBtn');btn.disabled=true;
-    if((!isAdminUser&&approvedJoinTableId===tableSelect.value)||(seatedTableIdForUser===tableSelect.value)){
+    const amount=Number($('onlineJoinAmount').value),seatNo=Number($('onlineSeatSelect').value);
+    if(isAdminUser){
+      const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_direct_join',tableId:tableSelect.value,seatNo,amount}});
+      if(error||data?.error){btn.disabled=false;lobbyStatus.textContent='管理者参加に失敗しました：'+(data?.error||error?.message);return;}
+      if(data?.already_seated){seatedTableIdForUser=tableSelect.value;await loadSeats();lobbyStatus.textContent='すでにこのテーブルに参加しています。';btn.disabled=false;return;}
+      seatedTableIdForUser=tableSelect.value;
+      lobbyStatus.textContent='管理者として直接参加しました。';
+      await enterAndReady();btn.disabled=false;return;
+    }
+    if(approvedJoinTableId===tableSelect.value||seatedTableIdForUser===tableSelect.value){
       lobbyStatus.textContent='参加可能です。テーブルに入ります。';
       await enterAndReady();btn.disabled=false;return;
     }
-    const amount=Number($('onlineJoinAmount').value),seatNo=Number($('onlineSeatSelect').value);
     tableEntryRequested=true;
     const {data,error}=await client.functions.invoke('manage',{body:{action:'request_join',tableId:tableSelect.value,seatNo,amount}});
     if(error||data?.error){tableEntryRequested=false;btn.disabled=false;lobbyStatus.textContent='参加できません：'+(data?.message||data?.error||error?.message);return;}
     if(data?.already_seated){lobbyStatus.textContent=data.message;await loadSeats();btn.disabled=false;return;}
-    if(isAdminUser){
-      const requestId=data?.request?.request_id||data?.request?.id||data?.request_id||data?.requestId||data?.id;
-      if(!requestId){tableEntryRequested=false;btn.disabled=false;lobbyStatus.textContent='参加受付IDを取得できません。更新して再確認してください。';return;}
-      const funded=await client.functions.invoke('manage',{body:{action:'grant_free_chips',requestId,chips:amount}});
-      if(funded.error||funded.data?.error){tableEntryRequested=false;btn.disabled=false;lobbyStatus.textContent='管理者の直接参加に失敗しました：'+(funded.data?.error||funded.error?.message);return;}
-      approvedJoinTableId=tableSelect.value;
-      lobbyStatus.textContent='オンライン設定済みのテーブルに管理者として参加します。';
-      await enterAndReady();
-    }else{
-      lobbyStatus.textContent='参加申請を受け付けました。管理者の許可をお待ちください。';
-    }
+    lobbyStatus.textContent='参加申請を受け付けました。管理者の許可をお待ちください。';
     btn.disabled=false;
   });
   tableSelect.addEventListener('change',syncJoinButtonLabel);
