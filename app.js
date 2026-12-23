@@ -250,7 +250,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     await loadSeats();
   });
   $('rebuyBtn').addEventListener('click',openRebuyDialog);
-  const syncJoinButtonLabel=()=>{$('onlineJoinBtn').textContent=isAdminUser?'このテーブルに参加':((approvedJoinTableId&&tableSelect.value===approvedJoinTableId)||(seatedTableIdForUser&&tableSelect.value===seatedTableIdForUser)?'参加':'この席に参加申請');};
+  const syncJoinButtonLabel=()=>{$('onlineJoinBtn').textContent=isAdminUser?'参加':((approvedJoinTableId&&tableSelect.value===approvedJoinTableId)||(seatedTableIdForUser&&tableSelect.value===seatedTableIdForUser)?'参加':'この席に参加申請');};
   const enterAndReady=async()=>{
     tableEntryRequested=true;setScreen('table');
     $('onlineReadyBtn').hidden=false;$('onlineReadyBtn').disabled=true;$('onlineReadyBtn').textContent='参加準備中…';
@@ -473,7 +473,7 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
     if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
-    isAdminUser=data?.role==='admin';syncJoinButtonLabel();$('adminLobbyTools').hidden=!isAdminUser;
+    isAdminUser=String(data?.role||'').trim().toLowerCase()==='admin';syncJoinButtonLabel();$('adminLobbyTools').hidden=!isAdminUser;
     profileLabel.textContent='ログイン中：'+(data?.display_name||session.user.email)+' / 権限：'+(data?.role||'未作成');
     const {data:consent}=await client.from('terms_consents').select('id').eq('user_id',session.user.id).eq('terms_version',TERMS_VERSION).eq('accepted',true).maybeSingle();
     hasTermsConsent=!!consent;
