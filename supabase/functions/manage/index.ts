@@ -109,6 +109,37 @@ Deno.serve(async (req) => {
     return reply({ ok: true });
   }
 
+  if (body.action === "admin_direct_join") {
+    if (!isAdmin) return reply({ error: "Admin only" }, 403);
+    if (!body.tableId) return reply({ error: "tableId required" }, 400);
+    const tableResult = await adminClient.from("tables")
+      .select("id,is_open,max_players,max_entry_chips").eq("id", body.tableId).maybeSingle();
+    const table = tableResult.data;
+    if (tableResult.error) return reply({ error: tableResult.error.message }, 500);
+    if (!table) return reply({ error: "Table not found" }, 404);
+    if (table.is_open !== true) return reply({ error: "先にこのテーブルをオンラインにしてください。" }, 403);
+    const seatNo = Number(body.seatNo), amount = Number(body.amount);
+    const maxPlayers = Number(table.max_players ?? 9), cap = Number(table.max_entry_chips ?? 50000);
+    if (!Number.isInteger(seatNo) || seatNo < 1 || seatNo > maxPlayers) return reply({ error: "有効な席を選択してください。" }, 400);
+    if (!Number.isInteger(amount) || amount < 5000 || amount > cap || amount % 5000 !== 0) return reply({ error: "参加チップ数がテーブル上限を超えています。" }, 400);
+    const { data: existingSeat, error: existingError } = await adminClient.from("table_seats")
+      .select("table_id,seat_no").eq("user_id", user.id).maybeSingle();
+    if (existingError) return reply({ error: existingError.message }, 500);
+    if (existingSeat) {
+      if (existingSeat.table_id === body.tableId) return reply({ ok: true, already_seated: true, seat_no: existingSeat.seat_no });
+      return reply({ error: "別のテーブルに参加中です。先に退席してください。" }, 409);
+    }
+    const { data: occupied, error: occupiedError } = await adminClient.from("table_seats")
+      .select("user_id").eq("table_id", body.tableId).eq("seat_no", seatNo).maybeSingle();
+    if (occupiedError) return reply({ error: occupiedError.message }, 500);
+    if (occupied) return reply({ error: "その席はすでに使用されています。別の席を選択してください。" }, 409);
+    const { data: seated, error: insertError } = await adminClient.from("table_seats")
+      .insert({ table_id: body.tableId, user_id: user.id, seat_no: seatNo, stack: amount })
+      .select("table_id,user_id,seat_no,stack").single();
+    if (insertError) return reply({ error: insertError.message }, 409);
+    return reply({ ok: true, seated, message: "管理者として直接参加しました。" });
+  }
+
   if (body.action === "request_join" || body.action === "request_rebuy") {
     if (!body.tableId) return reply({ error: "tableId required" }, 400);
     const tableCheck = await adminClient.from("tables").select("id,is_open,max_entry_chips,max_rebuy_chips").eq("id", body.tableId).maybeSingle();
