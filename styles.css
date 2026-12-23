@@ -911,3 +911,29 @@ body[data-screen] [hidden]{display:none!important}
   body[data-screen="table"] .game-bottom-nav {bottom:24px!important;height:54px!important}
   body[data-screen="table"] .action-btn {min-height:49px!important}
 }
+
+
+/* ROYAL POKER: strict single-screen portrait flow */
+html, body { min-height:100%; }
+body[data-screen="login"] #onlineLobby,
+body[data-screen="login"] .game-layout,
+body[data-screen="login"] #gameBottomNav,
+body[data-screen="lobby"] .game-layout,
+body[data-screen="lobby"] #gameBottomNav,
+body[data-screen="table"] #onlineLobby { display:none!important; }
+body[data-screen="login"] main > .hero,
+body[data-screen="login"] #authCard,
+body[data-screen="lobby"] #onlineLobby,
+body[data-screen="table"] .game-layout,
+body[data-screen="table"] #gameBottomNav { display:block; }
+body[data-screen="table"] .game-layout { display:flex; }
+@media (max-width:600px) {
+  body { width:100%; max-width:100vw; overflow-x:hidden; }
+  body:not([data-screen="table"]) main { width:100%; max-width:520px; margin-inline:auto; padding-left:14px; padding-right:14px; }
+  body[data-screen="login"] main, body[data-screen="lobby"] main { min-height:calc(100dvh - 64px); }
+  body[data-screen="login"] .auth-card, body[data-screen="lobby"] #onlineLobby { width:100%; box-sizing:border-box; }
+}
+@media (orientation:landscape) and (max-width:900px) {
+  body::before { content:"ROYAL POKERは縦画面専用です。スマートフォンを縦向きにしてください。"; position:fixed; z-index:99999; inset:0; display:flex; align-items:center; justify-content:center; padding:32px; text-align:center; color:#d8b56a; background:#080808; font-size:18px; font-weight:700; }
+  body > * { visibility:hidden!important; }
+}
