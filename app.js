@@ -216,14 +216,27 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     $('requestMessage').textContent='リバイ申請を受け付けました。管理者の承認をお待ちください。';
     if(profileLabel.textContent.includes('権限：admin'))await loadAdminRequests();
   });
+  const syncJoinButtonLabel=()=>{$('onlineJoinBtn').textContent=isAdminUser?'このテーブルに参加':'この席に参加申請';};
   $('onlineJoinBtn').addEventListener('click',async()=>{
     if(!currentUser){lobbyStatus.textContent='先にログインしてください。';return;}
     if(!tableSelect.value){lobbyStatus.textContent='参加できるテーブルがありません。';return;}
+    const amount=Number($('onlineJoinAmount').value),seatNo=Number($('onlineSeatSelect').value);
     tableEntryRequested=true;
-    const {data,error}=await client.functions.invoke('manage',{body:{action:'request_join',tableId:tableSelect.value,seatNo:Number($('onlineSeatSelect').value),amount:Number($('onlineJoinAmount').value)}});
-    if(error||data?.error){tableEntryRequested=false;lobbyStatus.textContent='申請できません：'+(data?.message||data?.error||error?.message);return;}
-    if(data?.already_seated){lobbyStatus.textContent=data.message;await loadSeats();return;}
-    lobbyStatus.textContent='参加申請を受け付けました。管理者の無料チップ承認をお待ちください。';
+    const btn=$('onlineJoinBtn');btn.disabled=true;
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'request_join',tableId:tableSelect.value,seatNo,amount}});
+    if(error||data?.error){tableEntryRequested=false;btn.disabled=false;lobbyStatus.textContent='参加できません：'+(data?.message||data?.error||error?.message);return;}
+    if(data?.already_seated){btn.disabled=false;lobbyStatus.textContent=data.message;await loadSeats();return;}
+    if(isAdminUser){
+      const requestId=data?.request?.id||data?.requestId||data?.id;
+      if(!requestId){tableEntryRequested=false;btn.disabled=false;lobbyStatus.textContent='参加受付はできましたが、着席情報を取得できません。更新して確認してください。';return;}
+      const funded=await client.functions.invoke('manage',{body:{action:'grant_free_chips',requestId,chips:amount}});
+      if(funded.error||funded.data?.error){tableEntryRequested=false;btn.disabled=false;lobbyStatus.textContent='管理者の直接参加に失敗しました：'+(funded.data?.error||funded.error?.message);return;}
+      lobbyStatus.textContent='管理者として参加しました。テーブルへ移動します。';
+      await loadSeats();
+    }else{
+      lobbyStatus.textContent='参加申請を受け付けました。管理者の承認をお待ちください。';
+    }
+    btn.disabled=false;
   });
   window.royalPokerExtendTurn=async()=>{if(!currentHand)return;const {data,error}=await client.functions.invoke('manage',{body:{action:'extend_turn',handId:currentHand.id}});if(error||data?.error){toast('延長できません：'+(data?.error||error?.message));return;}extensions=Number(data.result.extensions_remaining);if(data.result.unlimited||!data.result.deadline_at){clearInterval(timerId);seconds=Infinity;setActions(true);$('extendBtn').disabled=true;}else startTimer(data.result.deadline_at);updateTimer();};
   window.royalTimeoutTurn=async()=>{if(!currentHand)return;const handId=currentHand.id;const {data,error}=await client.functions.invoke('manage',{body:{action:'timeout_turn',handId}});if(error||data?.error){toast('時間切れ処理待機：'+(data?.error||error?.message));return;}if(data.result?.hand_complete){const settled=await client.functions.invoke('manage',{body:{action:'settle_hand',handId}});if(settled.error||settled.data?.error)toast('精算待機：'+(settled.data?.error||settled.error?.message));}else if(data.result?.street_complete){let moved;for(let step=0;step<4;step++){moved=await client.functions.invoke('manage',{body:{action:'advance_street',tableId:tableSelect.value}});if(moved.error||moved.data?.error||moved.data?.status==='showdown'||moved.data?.betting?.next_actor)break;}if(moved?.data?.status==='showdown'){const settled=await client.functions.invoke('manage',{body:{action:'settle_hand',handId}});if(settled.error||settled.data?.error)toast('精算待機：'+(settled.data?.error||settled.error?.message));}}await renderLiveHand();await loadSeats();};
@@ -384,7 +397,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
     if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
-    isAdminUser=data?.role==='admin';\n    profileLabel.textContent='ログイン中：'+(data?.display_name||session.user.email)+' / 権限：'+(data?.role||'未作成');
+    isAdminUser=data?.role==='admin';syncJoinButtonLabel();\n    profileLabel.textContent='ログイン中：'+(data?.display_name||session.user.email)+' / 権限：'+(data?.role||'未作成');
     const {data:consent}=await client.from('terms_consents').select('id').eq('user_id',session.user.id).eq('terms_version',TERMS_VERSION).eq('accepted',true).maybeSingle();
     hasTermsConsent=!!consent;
     if(!hasTermsConsent && session.user.user_metadata?.royal_terms_version===TERMS_VERSION && session.user.user_metadata?.royal_terms_accepted===true){
