@@ -192,8 +192,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   $('tableMenuBtn').addEventListener('click',()=>{const panel=$('tableMenuPanel'),open=panel.hidden;panel.hidden=!open;$('tableMenuBtn').setAttribute('aria-expanded',String(open));});
   $('topMenu').addEventListener('click',()=>{const panel=$('tableMenuPanel');panel.hidden=!panel.hidden;$('topMenu').setAttribute('aria-expanded',String(!panel.hidden));});
   $('adminApplicationsBtn').addEventListener('click',async()=>{$('adminToolsBody').hidden=false;$('adminQuickCards').hidden=true;$('adminQuickStatus').textContent='申請一覧を開いています。';await loadAdminRequests();});
-  $('adminSettingsBtn').addEventListener('click',()=>{$('tableMenuPanel').hidden=true;$('adminSettingsCard').hidden=false;$('adminTableSettingsCard').hidden=false;$('adminSettingsCard').classList.add('screen-panel-open');$('adminTableSettingsCard').classList.add('screen-panel-open');});
-  const closeAdminSettings=()=>{$('adminSettingsCard').classList.remove('screen-panel-open');$('adminTableSettingsCard').classList.remove('screen-panel-open');$('adminSettingsCard').hidden=true;$('adminTableSettingsCard').hidden=true;$('tableMenuPanel').hidden=false;};
+  $('adminSettingsBtn').addEventListener('click',()=>{setScreen('lobby');$('adminLobbyTools').hidden=false;$('adminSettingsCard').hidden=false;$('adminTableSettingsCard').hidden=false;$('tableMenuPanel').hidden=true;$('adminSettingsCard').classList.add('screen-panel-open');$('adminTableSettingsCard').classList.add('screen-panel-open');});
+  const closeAdminSettings=()=>{$('adminSettingsCard').classList.remove('screen-panel-open');$('adminTableSettingsCard').classList.remove('screen-panel-open');$('adminSettingsCard').hidden=false;$('adminTableSettingsCard').hidden=false;if(document.body.dataset.screen==='table')$('tableMenuPanel').hidden=false;};
   $('adminSettingsCloseBtn').addEventListener('click',closeAdminSettings);
   $('adminTableSettingsCloseBtn').addEventListener('click',closeAdminSettings);
   $('adminGMBtn').addEventListener('click',()=>{$('adminToolsBody').hidden=false;$('adminQuickCards').hidden=!adminPeekVisible;});
