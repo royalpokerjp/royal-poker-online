@@ -68,33 +68,31 @@
  const status=document.getElementById('authStatus');
  const loadScript=(src)=>new Promise((resolve,reject)=>{
   const script=document.createElement('script');script.src=src;script.async=true;
-  const timeout=setTimeout(()=>{script.remove();reject(new Error('読み込みタイムアウト: '+src));},12000);
+  const timeout=setTimeout(()=>{script.remove();reject(new Error('読み込みタイムアウト: '+src));},15000);
   script.onload=()=>{clearTimeout(timeout);resolve();};
   script.onerror=()=>{clearTimeout(timeout);script.remove();reject(new Error('読み込み失敗: '+src));};
   document.head.appendChild(script);
  });
  try{
   if(status)status.textContent='Supabase認証ライブラリを接続しています…';
-  let loaded=false;
+  let module;
   try{
-   const modulePromise=import('https://esm.sh/@supabase/supabase-js@2');
-   const module=await Promise.race([modulePromise,new Promise((_,reject)=>setTimeout(()=>reject(new Error('ESM CDN timeout')),10000))]);
-   if(typeof module.createClient!=='function')throw new Error('createClientが見つかりません');
-   window.supabase={createClient:module.createClient};
-   loaded=true;
-  }catch(moduleError){
-   if(status)status.textContent='認証ライブラリの別経路を試しています…';
-   await loadScript('https://unpkg.com/@supabase/supabase-js@2');
-   if(!window.supabase?.createClient)throw new Error('Supabaseライブラリを初期化できません');
-   loaded=true;
+   module=await Promise.race([import('https://esm.sh/@supabase/supabase-js@2'),new Promise((_,reject)=>setTimeout(()=>reject(new Error('CDN timeout')),10000))]);
+  }catch(firstError){
+   if(status)status.textContent='認証ライブラリの再接続を試しています…';
+   await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
+   if(!window.supabase?.createClient)throw new Error('認証ライブラリを読み込めません。通信またはコンテンツブロッカーを確認してください。');
+   module={createClient:window.supabase.createClient};
   }
-  if(!loaded)throw new Error('Supabaseライブラリを読み込めません');
-  if(status)status.textContent='認証設定を読み込んでいます…';
-  await loadScript('./supabase-config.js');
-  await loadScript('./app.js?v=20261223-15');
-
+  if(typeof module?.createClient==='function')window.supabase={createClient:module.createClient};
+  if(!window.supabase?.createClient)throw new Error('Supabase createClientが見つかりません');
+  window.ROYAL_POKER_SUPABASE_URL='https://jwddgumhsqwteiksbvbu.supabase.co';
+  window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY='sb_publishable_HYHOa8j9AtraSLLyTJgrmw_U4wtIPWT';
+  if(status)status.textContent='ログイン画面を起動しています…';
+  await loadScript('./app.js?v=20261223-16');
+  if(status&&status.textContent==='ログイン画面を起動しています…')status.textContent='ログイン画面を起動できませんでした。ページを再読み込みしてください。';
  }catch(error){
-  if(status)status.textContent='認証システムを読み込めませんでした。Safariで開き直してください。詳細：'+error.message;
+  if(status)status.textContent='認証システムを起動できません：'+(error?.message||String(error));
   console.error('ROYAL POKER bootstrap failed',error);
  }
 })();
