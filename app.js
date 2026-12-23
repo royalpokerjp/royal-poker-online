@@ -36,6 +36,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const status=$('authStatus'), profileLabel=$('authProfile'), signIn=$('signInBtn'), signUp=$('signUpBtn'), signOut=$('signOutBtn');
   if(status)status.textContent='認証状態を確認しています…';
   const setStatus=(message)=>{if(status)status.textContent=message;};
+  let refresh;
+
   // Bind authentication controls immediately so later lobby setup cannot leave the login button inert.
   signIn.addEventListener('click',async()=>{
     const email=$('authEmail').value.trim(),password=$('authPassword').value;
@@ -455,7 +457,7 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
     makeLine('公開済みコミュニティ',data.communityCards);makeLine('未来のコミュニティ',data.futureCommunityCards);
     (data.players||[]).forEach((player,index)=>makeLine(player.displayName||('Player '+(index+1)),player.cards));
   });
-  const refresh=async(session)=>{
+  refresh=async(session)=>{
     currentUser=session?.user||null;
     if(session?.user){
       signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
