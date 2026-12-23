@@ -464,39 +464,69 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
   });
   async function refresh(session){
     currentUser=session?.user||null;
-    if(session?.user){
-      signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
-      setStatus('ログインを確認しました。テーブル情報を読み込んでいます…');
-      try{
-        await Promise.race([loadLobby(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('テーブル情報の読み込みがタイムアウトしました。通信状態を確認して再読み込みしてください。')),10000))]);
-        subscribeTable();
-      }catch(loadError){
-        setStatus('ログイン済みですが、テーブル情報を読み込めません：'+(loadError?.message||loadError));
-        setScreen('lobby');
-      }
+    if(!session?.user){
+      isAdminUser=false;approvedJoinTableId=null;seatedTableIdForUser=null;tableEntryRequested=false;
+      setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';
+      $('accountQuickStatus').textContent='ログアウト中';
+      signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;
+      adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;
+      $('adminLobbyTools').hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;
+      syncJoinButtonLabel();clearAdminPeek();return;
     }
-    if(!session?.user){isAdminUser=false;approvedJoinTableId=null;seatedTableIdForUser=null;tableEntryRequested=false;setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminLobbyTools').hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;clearAdminPeek();return;}
+
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
+    setStatus('ログイン済みです。アカウント権限を確認しています…');
+    profileLabel.textContent='ログイン中：'+(session.user.email||'アカウント')+' / 権限確認中';
+    $('accountQuickStatus').textContent=profileLabel.textContent;
+
+    // Resolve role before loading lobby data, so admin controls and the join button
+    // are never initialized with the player-only state.
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
-    if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
-    isAdminUser=String(data?.role||'').trim().toLowerCase()==='admin';syncJoinButtonLabel();$('adminLobbyTools').hidden=!isAdminUser;
+    if(error){
+      isAdminUser=false;
+      profileLabel.textContent='ログイン中：'+(session.user.email||'アカウント')+' / 権限取得エラー：'+error.message;
+      $('accountQuickStatus').textContent=profileLabel.textContent;
+      syncJoinButtonLabel();
+      setStatus('ログイン済みですが、プロフィールを取得できません：'+error.message);
+      setScreen('lobby');
+      return;
+    }
+
+    isAdminUser=String(data?.role||'').trim().toLowerCase()==='admin';
     profileLabel.textContent='ログイン中：'+(data?.display_name||session.user.email)+' / 権限：'+(data?.role||'未作成');
-    const {data:consent}=await client.from('terms_consents').select('id').eq('user_id',session.user.id).eq('terms_version',TERMS_VERSION).eq('accepted',true).maybeSingle();
-    hasTermsConsent=!!consent;
+    $('accountQuickStatus').textContent=profileLabel.textContent;
+    syncJoinButtonLabel();
+    adminCard.hidden=!isAdminUser;
+    adminSettingsCard.hidden=!isAdminUser;
+    adminTableCard.hidden=!isAdminUser;
+    $('adminQuickTools').hidden=!isAdminUser;
+
+    try{
+      await Promise.race([loadLobby(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('テーブル情報の読み込みがタイムアウトしました。通信状態を確認して再読み込みしてください。')),10000))]);
+      subscribeTable();
+    }catch(loadError){
+      setStatus('ログイン済みですが、テーブル情報を読み込めません：'+(loadError?.message||loadError));
+    }
+
+    const {data:consent,error:consentError}=await client.from('terms_consents').select('id').eq('user_id',session.user.id).eq('terms_version',TERMS_VERSION).eq('accepted',true).maybeSingle();
+    hasTermsConsent=!consentError&&!!consent;
     if(!hasTermsConsent && session.user.user_metadata?.royal_terms_version===TERMS_VERSION && session.user.user_metadata?.royal_terms_accepted===true){
       const saved=await client.functions.invoke('manage',{body:{action:'record_consent',termsVersion:TERMS_VERSION,accepted:true}});
       hasTermsConsent=!saved.error&&!saved.data?.error;
     }
-    if(hasTermsConsent){termsPanel.hidden=true;setStatus('Supabaseにログインしています。');setScreen('lobby');}
-    else {showTermsPanel();setStatus('本サービスの利用開始前に、初回利用規約への同意が必要です。');setScreen('login');}
-    if(hasTermsConsent)await loadSeats();
-    adminCard.hidden=!isAdminUser;
-    adminSettingsCard.hidden=!isAdminUser;
-    adminTableCard.hidden=!isAdminUser;
-    $('adminLobbyTools').hidden=!(isAdminUser && document.body.dataset.screen==='lobby');
-    $('adminQuickTools').hidden=!isAdminUser;
+    if(hasTermsConsent){
+      termsPanel.hidden=true;
+      if(document.body.dataset.screen!=='table')setScreen('lobby');
+      setStatus('Supabaseにログインしています。');
+      await loadSeats();
+    }else{
+      showTermsPanel();
+      setStatus('本サービスの利用開始前に、初回利用規約への同意が必要です。');
+      setScreen('login');
+    }
+    $('adminLobbyTools').hidden=!(isAdminUser&&document.body.dataset.screen==='lobby');
     syncJoinButtonLabel();
-    if(isAdminUser){await loadSettings();if(typeof loadAdminRequests==='function') await loadAdminRequests();}
+    if(isAdminUser){await loadSettings();if(typeof loadAdminRequests==='function')await loadAdminRequests();}
   };
   client.auth.onAuthStateChange((_event,nextSession)=>{setTimeout(()=>{refresh(nextSession).catch(error=>{setStatus('ログイン後の読み込みに失敗しました：'+(error?.message||error));});},0);});
   try{
