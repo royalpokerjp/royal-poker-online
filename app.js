@@ -37,7 +37,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
   let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, hasTermsConsent=false, isAdminUser=false;
   const TERMS_VERSION='2026-12-23-v1';
-  let tableEntryRequested=false, approvedJoinTableId=null;
+  let tableEntryRequested=false, approvedJoinTableId=null, seatedTableIdForUser=null;
   const setScreen=(screen)=>{
     const allowed=new Set(['login','lobby','table']);
     const next=allowed.has(screen)?screen:'login';
@@ -90,11 +90,11 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(previous&&[...tableSelect.options].some(o=>o.value===previous))tableSelect.value=previous;
     if(!tableSelect.options.length){const o=document.createElement('option');o.value='';o.textContent='現在オープン中のテーブルはありません';tableSelect.appendChild(o);}
     // Restore a seated table first; otherwise surface an approved reservation as a direct Participate action.
-    approvedJoinTableId=null;
+    approvedJoinTableId=null;seatedTableIdForUser=null;
     if(currentUser){
       const {data:mySeats}=await client.from('table_seats').select('table_id').eq('user_id',currentUser.id).limit(1);
       const seatedTableId=mySeats?.[0]?.table_id;
-      if(seatedTableId){
+      if(seatedTableId){seatedTableIdForUser=seatedTableId;
         const seatedTable=tablesCache.find(t=>t.id===seatedTableId);
         if(seatedTable&&!([...tableSelect.options].some(o=>o.value===seatedTableId))){const o=document.createElement('option');o.value=seatedTableId;o.textContent=seatedTable.name+'（着席中）';tableSelect.appendChild(o);}
         if([...tableSelect.options].some(o=>o.value===seatedTableId))tableSelect.value=seatedTableId;
@@ -224,7 +224,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     $('requestMessage').textContent='リバイ申請を受け付けました。管理者の承認をお待ちください。';
     if(profileLabel.textContent.includes('権限：admin'))await loadAdminRequests();
   });
-  const syncJoinButtonLabel=()=>{$('onlineJoinBtn').textContent=isAdminUser?'このテーブルに参加':(approvedJoinTableId&&tableSelect.value===approvedJoinTableId?'参加':'この席に参加申請');};
+  const syncJoinButtonLabel=()=>{$('onlineJoinBtn').textContent=isAdminUser?'このテーブルに参加':((approvedJoinTableId&&tableSelect.value===approvedJoinTableId)||(seatedTableIdForUser&&tableSelect.value===seatedTableIdForUser)?'参加':'この席に参加申請');};
   const enterAndReady=async()=>{
     tableEntryRequested=true;setScreen('table');
     $('onlineReadyBtn').hidden=false;$('onlineReadyBtn').disabled=true;$('onlineReadyBtn').textContent='参加準備中…';
@@ -242,8 +242,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(!currentUser){lobbyStatus.textContent='先にログインしてください。';return;}
     if(!tableSelect.value){lobbyStatus.textContent='参加できるテーブルがありません。';return;}
     const btn=$('onlineJoinBtn');btn.disabled=true;
-    if(!isAdminUser&&approvedJoinTableId===tableSelect.value){
-      lobbyStatus.textContent='承認済みです。テーブルに参加します。';
+    if((!isAdminUser&&approvedJoinTableId===tableSelect.value)||(seatedTableIdForUser===tableSelect.value)){
+      lobbyStatus.textContent='参加可能です。テーブルに入ります。';
       await enterAndReady();btn.disabled=false;return;
     }
     const amount=Number($('onlineJoinAmount').value),seatNo=Number($('onlineSeatSelect').value);
@@ -420,7 +420,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const refresh=async(session)=>{
     currentUser=session?.user||null;
     if(session?.user){await loadLobby();subscribeTable();}
-    if(!session?.user){isAdminUser=false;approvedJoinTableId=null;tableEntryRequested=false;setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminLobbyTools').hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;clearAdminPeek();return;}
+    if(!session?.user){isAdminUser=false;approvedJoinTableId=null;seatedTableIdForUser=null;tableEntryRequested=false;setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';signIn.hidden=false;signUp.hidden=false;signOut.hidden=true;adminCard.hidden=true;adminSettingsCard.hidden=true;adminTableCard.hidden=true;$('adminLobbyTools').hidden=true;$('adminQuickTools').hidden=true;$('adminToolsBody').hidden=true;clearAdminPeek();return;}
     signIn.hidden=true;signUp.hidden=true;signOut.hidden=false;
     const {data,error}=await client.from('profiles').select('display_name,role').eq('id',session.user.id).maybeSingle();
     if(error){profileLabel.textContent='ログイン中。プロフィール取得待ち：'+error.message;return;}
