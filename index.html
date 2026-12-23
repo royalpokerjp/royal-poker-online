@@ -64,7 +64,7 @@
 </div>
 <div class="auth-actions"><button class="gold-btn" id="signInBtn">ログイン</button><button class="outline-btn" id="signUpBtn">新規登録</button><button class="outline-btn" id="signOutBtn" hidden>ログアウト</button></div>
 <p class="micro" id="authStatus" role="status">Supabase認証の準備中…</p><p class="micro" id="authProfile"></p>
-</section><div id="gameInfoOverlay" hidden></div></main><footer>ROYAL POKER <span>•</span> FREE PLAY CHIPS ONLY</footer><div class="toast" id="toast" role="status" aria-live="polite"></div><script>
+</section><div id="gameInfoOverlay" hidden></div><div id="accountQuickPanel" class="account-quick-panel" hidden><div class="account-quick-card"><button type="button" class="account-quick-close" aria-label="閉じる">×</button><div class="eyebrow">ROYAL ACCOUNT</div><h2>アカウント</h2><p id="accountQuickStatus" class="micro">ログイン状態を確認しています。</p><button type="button" id="accountQuickLogout" class="outline-btn">ログアウト</button></div></div></main><footer>ROYAL POKER <span>•</span> FREE PLAY CHIPS ONLY</footer><div class="toast" id="toast" role="status" aria-live="polite"></div><script>
 (async()=>{
  const status=document.getElementById('authStatus');
  const loadScript=(src)=>new Promise((resolve,reject)=>{
