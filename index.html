@@ -36,7 +36,8 @@
   <div id="adminCardsResult"></div>
   <div class="rule-row"><strong>先読み（未来のコミュニティカード）</strong><p class="micro">管理者専用機能：全プレイヤーの手札と、まだ公開されていないコミュニティカード5枚をサーバーから確認できます。閲覧記録は保存しません。</p></div>
 </div>
-</section><p id="blindStatus" hidden></p><section class="info-card admin-card" id="adminTableSettingsCard" hidden>
+</section><section id="adminSettingsCard" hidden><button id="adminSettingsCloseBtn" type="button" hidden></button></section>
+<p id="blindStatus" hidden></p><section class="info-card admin-card" id="adminTableSettingsCard" hidden>
 <button class="outline-btn admin-panel-close" id="adminTableSettingsCloseBtn" type="button">閉じる</button><div class="eyebrow">TABLE CONTROL</div><h2>テーブル別オンライン設定</h2>
 <p class="muted">テーブルをオンラインにする前に、持ち時間と延長時間を設定します。設定はテーブルごとに保存されます。</p>
 <div class="auth-grid">
@@ -101,7 +102,7 @@
   window.ROYAL_POKER_SUPABASE_URL='https://jwddgumhsqwteiksbvbu.supabase.co';
   window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY='sb_publishable_HYHOa8j9AtraSLLyTJgrmw_U4wtIPWT';
   if(status)status.textContent='ログイン画面を起動しています…';
-  await loadScript('./app.js?v=20261225-5');
+  await loadScript('./app.js?v=20261225-6');
   if(status&&status.textContent==='ログイン画面を起動しています…')status.textContent='ログイン画面を起動できませんでした。ページを再読み込みしてください。';
  }catch(error){
   if(status)status.textContent='認証システムを起動できません：'+(error?.message||String(error));
