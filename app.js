@@ -33,13 +33,14 @@ $('saveAccountNameBtn')?.addEventListener('click',async()=>{
   try{
     const activeClient=window.royalPokerClient;
     if(!activeClient)throw new Error('ログイン情報を読み込めません。ページを再読み込みしてください。');
-    const {data,error}=await activeClient.functions.invoke('manage',{body:{action:'update_display_name',displayName:name}});
-    if(error||data?.error)throw new Error(data?.error||error?.message||'保存できませんでした');
-    const role=data?.profile?.role||'player';
-    $('authProfile').textContent='ログイン中：'+name+' / 権限：'+role;
+    const {data:authData,error:authError}=await activeClient.auth.getUser();
+    if(authError||!authData?.user)throw new Error('ログイン状態を確認できません。再ログインしてください。');
+    const {data:profile,error}=await activeClient.from('profiles').update({display_name:name}).eq('id',authData.user.id).select('display_name,role').single();
+    if(error)throw new Error(error.message||'保存できませんでした');
+    $('authProfile').textContent='ログイン中：'+profile.display_name+' / 権限：'+profile.role;
     $('accountQuickStatus').textContent=$('authProfile').textContent;
     $('accountNameStatus').textContent='表示名を保存しました。';
-    document.querySelectorAll('[data-player-name]').forEach(el=>{el.textContent=name;});
+    document.querySelectorAll('[data-player-name]').forEach(el=>{el.textContent=profile.display_name;});
   }catch(error){$('accountNameStatus').textContent='保存できません：'+(error?.message||String(error));}
   finally{button.disabled=false;}
 });
