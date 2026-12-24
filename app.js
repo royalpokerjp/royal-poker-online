@@ -275,7 +275,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
           const label=document.createElement('span');label.className='seat-name';label.dataset.playerName=name;label.textContent=s.user_id===currentUser?.id?'YOU':name;seat.appendChild(label);
           if(s.presence_status==='away'){const away=document.createElement('span');away.className='seat-away';away.textContent='離席中';seat.appendChild(away);}
           const chips=document.createElement('span');chips.className='seat-stack';chips.textContent=Number(s.stack||0).toLocaleString();if(s.user_id===currentUser?.id)chips.id='yourStack';seat.appendChild(chips);
-          if(s.user_id===currentUser?.id){const hole=document.createElement('div');hole.className='hole';hole.id='yourCards';for(let k=0;k<2;k++){const card=document.createElement('span');card.className='card back';card.textContent='♛';hole.appendChild(card);}seat.appendChild(hole);}
+          if(s.user_id===currentUser?.id){const hole=document.createElement('div');hole.className='hole';hole.id='yourCards';for(let k=0;k<2;k++){const card=document.createElement('span');card.className='card back';card.textContent='♛';hole.appendChild(card);}seat.appendChild(hole);}else{const opponentHole=document.createElement('div');opponentHole.className='opponent-hole';for(let k=0;k<2;k++){const card=document.createElement('span');card.className='card back';card.textContent='♛';opponentHole.appendChild(card);}seat.appendChild(opponentHole);}
         }else{
           const label=document.createElement('span');label.className='seat-name';label.textContent='空席';seat.appendChild(label);
         }
