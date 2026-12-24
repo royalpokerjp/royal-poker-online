@@ -35,6 +35,14 @@ Deno.serve(async (req) => {
   }
 
 
+  if (body.action === "update_display_name") {
+    const displayName = String((body as any).displayName ?? "").trim();
+    if (!displayName || displayName.length > 20) return reply({ error: "表示名は1〜20文字で入力してください。" }, 400);
+    const { data, error } = await adminClient.from("profiles").update({ display_name: displayName }).eq("id", user.id).select("display_name,role").single();
+    if (error) return reply({ error: error.message }, 500);
+    return reply({ ok: true, profile: data });
+  }
+
   if (body.action === "admin_get_requests") {
     const { data, error } = await userClient.rpc("admin_get_requests");
     if (error) return reply({ error: error.message, code: error.code ?? null }, error.code === "42501" ? 403 : 500);
