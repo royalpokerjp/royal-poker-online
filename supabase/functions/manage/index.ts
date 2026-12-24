@@ -117,6 +117,21 @@ Deno.serve(async (req) => {
     return reply({ ok: true, seated: !!seat });
   }
 
+  if (body.action === "resume_seat") {
+    if (!body.tableId) return reply({ error: "tableId required" }, 400);
+    const { data: seat, error } = await adminClient.from("table_seats")
+      .update({ last_seen_at: new Date().toISOString() })
+      .eq("user_id", user.id).eq("table_id", body.tableId)
+      .select("table_id,seat_no,stack").maybeSingle();
+    if (error) return reply({ error: error.message }, 500);
+    if (!seat) return reply({ error: "このテーブルの着席情報がありません。ロビーを更新して参加申請してください。" }, 404);
+    const { data: table, error: tableError } = await adminClient.from("tables")
+      .select("id,name,is_open").eq("id", seat.table_id).maybeSingle();
+    if (tableError) return reply({ error: tableError.message }, 500);
+    if (!table?.is_open) return reply({ error: "このテーブルは現在オフラインです。" }, 403);
+    return reply({ ok: true, seat, table });
+  }
+
   if (body.action === "save_pause_snapshot") {
     const { data: seat, error } = await adminClient.from("table_seats").select("table_id,seat_no,stack")
       .eq("user_id", user.id).eq("table_id", body.tableId).maybeSingle();
