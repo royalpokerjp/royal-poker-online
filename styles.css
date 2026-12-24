@@ -1168,3 +1168,47 @@ body[data-screen="table"] .poker-table .seat:has(#yourStack) .hole .card {
   .poker-table .community .card{width:40px !important;height:60px !important;max-width:40px !important;font-size:21px !important}
   #yourCards .card{width:48px !important;height:72px !important;max-width:48px !important;font-size:26px !important}
 }
+
+
+/* Midpoint card scale requested: readable but comfortably inside the felt. */
+.poker-table .community {
+  width: min(232px, 78%) !important;
+  max-width:232px !important;
+  top:44% !important;
+  display:grid !important;
+  grid-template-columns:repeat(6,minmax(0,1fr)) !important;
+  grid-template-rows:auto auto !important;
+  gap:6px 1px !important;
+  justify-items:center !important;
+  align-items:center !important;
+  transform:translate(-50%,-50%) !important;
+}
+.poker-table .community .card {
+  width:48px !important;
+  height:72px !important;
+  max-width:48px !important;
+  min-width:0 !important;
+  font-size:25px !important;
+  border-width:2px !important;
+  border-radius:6px !important;
+  box-sizing:border-box !important;
+}
+.poker-table .community .card:nth-child(1){grid-column:1 / span 2 !important;grid-row:1 !important}
+.poker-table .community .card:nth-child(2){grid-column:3 / span 2 !important;grid-row:1 !important}
+.poker-table .community .card:nth-child(3){grid-column:5 / span 2 !important;grid-row:1 !important}
+.poker-table .community .card:nth-child(4){grid-column:2 / span 2 !important;grid-row:2 !important}
+.poker-table .community .card:nth-child(5){grid-column:4 / span 2 !important;grid-row:2 !important}
+#yourCards .card {
+  width:58px !important;
+  height:87px !important;
+  max-width:58px !important;
+  min-width:0 !important;
+  font-size:30px !important;
+  border-width:2px !important;
+  border-radius:7px !important;
+}
+@media(max-width:390px){
+ .poker-table .community{width:220px !important;max-width:76% !important;gap:5px 1px !important}
+ .poker-table .community .card{width:45px !important;height:68px !important;max-width:45px !important;font-size:24px !important}
+ #yourCards .card{width:54px !important;height:81px !important;max-width:54px !important;font-size:28px !important}
+}
