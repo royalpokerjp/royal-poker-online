@@ -196,17 +196,26 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     panel.hidden=!currentRecoverySnapshot;
     if(!currentRecoverySnapshot)return;
     const tableName=currentRecoverySnapshot.tables?.name||'前回のテーブル';
-    $('chipRecoveryInfo').textContent=tableName+' / 保存残高 '+Number(currentRecoverySnapshot.chips).toLocaleString()+' chips / '+(currentRecoverySnapshot.status==='requested'?'管理者の承認待ち':'申請できます');
-    $('requestChipRecoveryBtn').disabled=currentRecoverySnapshot.status==='requested';
-    $('requestChipRecoveryBtn').textContent=currentRecoverySnapshot.status==='requested'?'復帰申請済み':'保存残高で復帰申請';
-    $('chipRecoveryStatus').textContent=currentRecoverySnapshot.status==='requested'?'管理者の承認をお待ちください。':'前回の保存残高を使って参加申請できます。';
+    $('chipRecoveryInfo').textContent=tableName+' / 保存残高 '+Number(currentRecoverySnapshot.chips).toLocaleString()+' chips';
+    $('requestChipRecoveryBtn').disabled=false;
+    $('requestChipRecoveryBtn').textContent='この残高で復帰する';
+    $('chipRecoveryStatus').textContent='前回のチップ残高で復帰できます。';
   };
   $('requestChipRecoveryBtn').addEventListener('click',async()=>{
     if(!currentRecoverySnapshot)return;
-    const button=$('requestChipRecoveryBtn');button.disabled=true;$('chipRecoveryStatus').textContent='復帰申請を送信しています…';
-    const {data,error}=await client.functions.invoke('manage',{body:{action:'request_chip_recovery',snapshotId:currentRecoverySnapshot.id}});
-    if(error||data?.error){$('chipRecoveryStatus').textContent='申請できません：'+(data?.error||error?.message);button.disabled=false;return;}
-    await loadChipRecovery();if(isAdminUser)await loadAdminRequests();
+    const snapshot=currentRecoverySnapshot;
+    if(!window.confirm('前回のチップ残高 '+Number(snapshot.chips).toLocaleString()+' chips で '+(snapshot.tables?.name||'前回のテーブル')+' に復帰しますか？'))return;
+    const button=$('requestChipRecoveryBtn');button.disabled=true;$('chipRecoveryStatus').textContent='席を復帰しています…';
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'resume_seat',tableId:snapshot.table_id}});
+    if(error||data?.error){$('chipRecoveryStatus').textContent='復帰できません：'+(data?.error||error?.message);button.disabled=false;return;}
+    const target=tablesCache.find(t=>t.id===snapshot.table_id);
+    if(target?.is_open){
+      tableSelect.value=snapshot.table_id;seatedTableIdForUser=snapshot.table_id;tableEntryRequested=true;
+      await renderLiveHand();await loadSeats();setScreen('table');subscribeTable();
+    }else{
+      $('chipRecoveryStatus').textContent='このテーブルはオフラインです。復帰できません。';
+      button.disabled=false;
+    }
   });
   const renderLiveHand=async()=>{
     const id=tableSelect.value;if(!id)return;
@@ -255,7 +264,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       if($('tableSeats'))$('tableSeats').replaceChildren();
       return;
     }
-    const {data,error}=await client.from('table_seats').select('seat_no,user_id,stack,profiles(display_name)').eq('table_id',id).order('seat_no');
+    const {data,error}=await client.from('table_seats').select('seat_no,user_id,stack,presence_status,profiles(display_name)').eq('table_id',id).order('seat_no');
     if(error){lobbyStatus.textContent='着席状況取得エラー：'+error.message;return;}
     const occupied=new Map((data||[]).map(s=>[Number(s.seat_no),s]));
     if($('playerCountDisplay'))$('playerCountDisplay').textContent='PLAYERS '+(data||[]).length+' / 9';
@@ -269,6 +278,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
           const name=s.profiles?.display_name||'Player';
           const avatar=document.createElement('span');avatar.className='avatar';avatar.textContent=Array.from(name)[0]||'P';seat.appendChild(avatar);
           const label=document.createElement('span');label.className='seat-name';label.dataset.playerName=name;label.textContent=s.user_id===currentUser?.id?'YOU':name;seat.appendChild(label);
+          if(s.presence_status==='away'){const away=document.createElement('span');away.className='seat-away';away.textContent='離席中';seat.appendChild(away);}
           const chips=document.createElement('span');chips.className='seat-stack';chips.textContent=Number(s.stack||0).toLocaleString();if(s.user_id===currentUser?.id)chips.id='yourStack';seat.appendChild(chips);
           if(s.user_id===currentUser?.id){const hole=document.createElement('div');hole.className='hole';hole.id='yourCards';for(let k=0;k<2;k++){const card=document.createElement('span');card.className='card back';card.textContent='♛';hole.appendChild(card);}seat.appendChild(hole);}
         }else{
@@ -643,14 +653,10 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
   heartbeatTimer=window.setInterval(()=>{sendPresenceHeartbeat().catch(()=>{});},15*1000);
   let hiddenSince=null, pauseSaveTimer=null, pauseSaveInFlight=false;
   const savePausedSeat=async()=>{
-    if(pauseSaveInFlight||!currentUser||!seatedTableIdForUser)return;
-    pauseSaveInFlight=true;
-    try{
-      const {data,error}=await client.functions.invoke('manage',{body:{action:'save_pause_snapshot',tableId:seatedTableIdForUser}});
-      if(error||data?.error){setStatus('離席時のチップ保存に失敗しました：'+(data?.error||error?.message));return;}
-      if(data?.saved){seatedTableIdForUser=null;tableEntryRequested=false;await loadLobby();}
-      else if(data?.activeHand){setStatus('ハンド進行中です。終了後にチップ残高を保存します。');}
-    }finally{pauseSaveInFlight=false;}
+    // The server marks the seat as away after 60 seconds; never delete the seat from the client.
+    if(!currentUser||!seatedTableIdForUser)return;
+    await client.functions.invoke('manage',{body:{action:'cleanup_stale_seats'}});
+    await loadSeats();
   };
   const onVisibilityChange=()=>{
     if(document.visibilityState==='hidden'){
