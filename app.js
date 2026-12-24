@@ -656,7 +656,9 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
     // The server marks the seat as away after 60 seconds; never delete the seat from the client.
     if(!currentUser||!seatedTableIdForUser)return;
     await client.functions.invoke('manage',{body:{action:'cleanup_stale_seats'}});
-    await loadSeats();
+    tableEntryRequested=false;
+    await loadLobby();
+    setScreen('lobby');
   };
   const onVisibilityChange=()=>{
     if(document.visibilityState==='hidden'){
