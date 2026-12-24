@@ -1071,3 +1071,51 @@ body[data-screen="table"] .poker-table .seat:has(#yourStack) .hole .card {
   body[data-screen="table"] .poker-table > .community > .card {width:76px !important;height:114px !important;font-size:38px !important}
   body[data-screen="table"] .poker-table .seat:has(#yourStack) .hole .card {width:91px !important;height:137px !important;font-size:45px !important}
 }
+
+
+/* Balanced table card sizing: keep all community cards inside the felt. */
+body[data-screen="table"] .poker-table > .community {
+  width: min(250px, 78%) !important;
+  max-width: 250px !important;
+  top: 43% !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  column-gap: 2px !important;
+  row-gap: 7px !important;
+}
+body[data-screen="table"] .poker-table > .community > .card {
+  width: 58px !important;
+  height: 87px !important;
+  min-width: 0 !important;
+  max-width: 58px !important;
+  font-size: 29px !important;
+  border-width: 2px !important;
+  border-radius: 7px !important;
+}
+body[data-screen="table"] .poker-table .seat:has(#yourStack) .hole .card {
+  width: 70px !important;
+  height: 105px !important;
+  min-width: 0 !important;
+  max-width: 70px !important;
+  font-size: 35px !important;
+  border-width: 2px !important;
+  border-radius: 8px !important;
+}
+@media (max-width: 390px) {
+  body[data-screen="table"] .poker-table > .community {
+    width: min(226px, 76%) !important;
+    max-width: 226px !important;
+    row-gap: 6px !important;
+  }
+  body[data-screen="table"] .poker-table > .community > .card {
+    width: 52px !important;
+    height: 78px !important;
+    max-width: 52px !important;
+    font-size: 26px !important;
+  }
+  body[data-screen="table"] .poker-table .seat:has(#yourStack) .hole .card {
+    width: 64px !important;
+    height: 96px !important;
+    max-width: 64px !important;
+    font-size: 32px !important;
+  }
+}
