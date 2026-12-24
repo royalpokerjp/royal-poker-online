@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await adminClient.auth.getUser(accessToken);
   if (userError || !user) return reply({ error: "Unauthorized" }, 401);
 
-  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; snapshotId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean; chips?: number; maxEntryChips?: number; maxRebuyChips?: number; turnSeconds?: number; extensionSeconds?: number; approvedAmount?: number; handId?: string; pokerAction?: string; raiseTo?: number };
+  let body: { action?: string; inviteUses?: number; inviteExpiresAt?: string | null; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; tableId?: string; seatNo?: number; amount?: number; requestId?: string; snapshotId?: string; termsVersion?: string; accepted?: boolean; isOpen?: boolean; chips?: number; maxEntryChips?: number; maxRebuyChips?: number; turnSeconds?: number; extensionSeconds?: number; smallBlind?: number; bigBlind?: number; rakeBasisPoints?: number; approvedAmount?: number; handId?: string; pokerAction?: string; raiseTo?: number };
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON" }, 400); }
 
   const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
@@ -81,10 +81,13 @@ Deno.serve(async (req) => {
     if (!body.tableId || typeof body.isOpen !== "boolean") return reply({ error: "tableId and isOpen required" }, 400);
     const maxEntry = Number(body.maxEntryChips ?? 50000), maxRebuy = Number(body.maxRebuyChips ?? 50000);
     const turnSeconds = Number(body.turnSeconds ?? 20), extensionSeconds = Number(body.extensionSeconds ?? 20);
+    const smallBlind = Number(body.smallBlind ?? 100), bigBlind = Number(body.bigBlind ?? 200), rakeBasisPoints = Number(body.rakeBasisPoints ?? 500);
+    if (!Number.isSafeInteger(smallBlind) || !Number.isSafeInteger(bigBlind) || smallBlind < 1 || bigBlind <= smallBlind) return reply({ error: "ブラインド設定が正しくありません。" }, 400);
+    if (!Number.isInteger(rakeBasisPoints) || rakeBasisPoints < 0 || rakeBasisPoints > 1000) return reply({ error: "レーキ率は0〜10%で設定してください。" }, 400);
     if (![maxEntry, maxRebuy].every(n => Number.isInteger(n) && n >= 5000 && n <= 50000 && n % 5000 === 0)) return reply({ error: "参加・リバイ上限は5,000〜50,000の5,000刻みで設定してください。" }, 400);
     if (![0,20,30,45,60].includes(turnSeconds)) return reply({ error: "持ち時間は20・30・45・60秒または無制限から選択してください。" }, 400);
     if (![-1,0,5,10,20,30].includes(extensionSeconds)) return reply({ error: "延長時間は0・5・10・20・30秒または無制限から選択してください。" }, 400);
-    const { data, error } = await adminClient.from("tables").update({ is_open: body.isOpen, max_entry_chips: maxEntry, max_rebuy_chips: maxRebuy, turn_seconds: turnSeconds, extension_seconds: extensionSeconds }).eq("id", body.tableId).select("id,name,is_open,max_entry_chips,max_rebuy_chips,turn_seconds,extension_seconds").single();
+    const { data, error } = await adminClient.from("tables") .update({ is_open: body.isOpen, max_entry_chips: maxEntry, max_rebuy_chips: maxRebuy, turn_seconds: turnSeconds, extension_seconds: extensionSeconds, small_blind: smallBlind, big_blind: bigBlind, rake_basis_points: rakeBasisPoints }).eq("id", body.tableId).select("id,name,is_open,max_entry_chips,max_rebuy_chips,turn_seconds,extension_seconds,small_blind,big_blind,rake_basis_points").single();
     if (error) return reply({ error: error.message }, 500);
     if (!body.isOpen) {
       await adminClient.from("chip_recovery_snapshots").update({ status: "expired", decided_at: new Date().toISOString(), decided_by: user.id })
@@ -118,19 +121,43 @@ Deno.serve(async (req) => {
 
   if (body.action === "resume_seat") {
     if (!body.tableId) return reply({ error: "tableId required" }, 400);
-    const { data: seat, error } = await adminClient.from("table_seats")
-      .update({ last_seen_at: new Date().toISOString(), presence_status: "active" })
-      .eq("user_id", user.id).eq("table_id", body.tableId)
-      .select("table_id,seat_no,stack").maybeSingle();
-    if (error) return reply({ error: error.message }, 500);
-    if (!seat) return reply({ error: "このテーブルの着席情報がありません。ロビーを更新して参加申請してください。" }, 404);
     const { data: table, error: tableError } = await adminClient.from("tables")
-      .select("id,name,is_open").eq("id", seat.table_id).maybeSingle();
+      .select("id,name,is_open,max_players").eq("id", body.tableId).maybeSingle();
     if (tableError) return reply({ error: tableError.message }, 500);
     if (!table?.is_open) return reply({ error: "このテーブルは現在オフラインです。" }, 403);
-    await adminClient.from("chip_recovery_snapshots").update({ status: "restored", decided_at: new Date().toISOString(), decided_by: user.id })
-      .eq("user_id", user.id).eq("table_id", body.tableId).in("status", ["available","requested"]);
-    return reply({ ok: true, seat, table });
+    const { data: snapshot, error: snapshotError } = await adminClient.from("chip_recovery_snapshots")
+      .select("id,table_id,seat_no,chips,status").eq("user_id", user.id).eq("table_id", body.tableId)
+      .eq("status", "available").order("captured_at", {ascending:false}).limit(1).maybeSingle();
+    if (snapshotError) return reply({ error: snapshotError.message }, 500);
+    if (!snapshot) return reply({ error: "復帰できる保存チップが見つかりません。テーブルを更新してください。" }, 404);
+    const { data: existing, error: existingError } = await adminClient.from("table_seats")
+      .select("table_id,seat_no,stack").eq("user_id", user.id).maybeSingle();
+    if (existingError) return reply({ error: existingError.message }, 500);
+    let seat = existing;
+    if (existing) {
+      if (existing.table_id !== body.tableId) return reply({ error: "別のテーブルに着席中です。" }, 409);
+      const { data: refreshed, error: refreshError } = await adminClient.from("table_seats")
+        .update({ last_seen_at: new Date().toISOString(), presence_status: "active" })
+        .eq("user_id", user.id).eq("table_id", body.tableId)
+        .select("table_id,seat_no,stack").single();
+      if (refreshError) return reply({ error: refreshError.message }, 500);
+      seat = refreshed;
+    } else {
+      const { data: occupied, error: occupiedError } = await adminClient.from("table_seats")
+        .select("user_id").eq("table_id", body.tableId).eq("seat_no", snapshot.seat_no).maybeSingle();
+      if (occupiedError) return reply({ error: occupiedError.message }, 500);
+      if (occupied) return reply({ error: "保存していた席は現在使用中です。管理者に席の調整を依頼してください。" }, 409);
+      const { data: restored, error: restoreError } = await adminClient.from("table_seats")
+        .insert({ table_id: body.tableId, user_id: user.id, seat_no: snapshot.seat_no, stack: snapshot.chips, last_seen_at: new Date().toISOString(), presence_status: "active" })
+        .select("table_id,seat_no,stack").single();
+      if (restoreError) return reply({ error: restoreError.message }, 500);
+      seat = restored;
+    }
+    const { error: markError } = await adminClient.from("chip_recovery_snapshots")
+      .update({ status: "restored", decided_at: new Date().toISOString(), decided_by: user.id })
+      .eq("id", snapshot.id).eq("status", "available");
+    if (markError) return reply({ error: markError.message }, 500);
+    return reply({ ok: true, seat, table, recovered: true });
   }
 
   if (body.action === "save_pause_snapshot") {
@@ -502,8 +529,8 @@ Deno.serve(async (req) => {
     const bets = states.map((p:any)=>({userId:p.user_id,committed:Number(p.total_committed),folded:p.folded}));
     const refunds = uncalledRefunds(bets);
     const layers = buildSidePots(bets);
-    const { data: settings } = await adminClient.from("game_settings").select("rake_basis_points").eq("id",true).maybeSingle();
-    const rakeBps = Math.max(0,Math.min(1000,Number(settings?.rake_basis_points ?? 500)));
+    const { data: tableSettings } = await adminClient.from("tables").select("rake_basis_points").eq("id",hand.table_id).maybeSingle();
+    const rakeBps = Math.max(0,Math.min(1000,Number(tableSettings?.rake_basis_points ?? 500)));
     const netLayers = layers.map(layer=>({...layer,amount:Math.max(0,layer.amount-Math.floor(layer.amount*rakeBps/10000))}));
     let payouts:Record<string,number> = {};
     if (live.length===1) {
