@@ -104,7 +104,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   window.addEventListener('error',event=>{if(status&&event.message)setStatus('画面エラー：'+event.message);});
 
   const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
-  let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, hasTermsConsent=false, isAdminUser=false;
+  let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, readyForCurrentHand=false, hasTermsConsent=false, isAdminUser=false;
   let currentSessionAccessToken=null, heartbeatTimer=null, lastCleanupAt=0;
   const TERMS_VERSION='2026-12-23-v1';
   let tableEntryRequested=false, approvedJoinTableId=null, seatedTableIdForUser=null;
@@ -217,8 +217,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     updateTableTimerLabels(tablesCache.find(t=>t.id===id));
     const {data:hand}=await client.from('hands').select('id,hand_no,status,community_cards,pot,actor_user_id,deadline_at')
       .eq('table_id',id).in('status',['dealing','preflop','flop','turn','river','showdown']).is('ended_at',null).order('started_at',{ascending:false}).limit(1).maybeSingle();
-    if(!hand){currentHand=null;clearInterval(timerId);seconds=turnDuration===0?'∞':'—';updateTimer();setActions(false);$('handStatus').textContent='テーブル待機中';$('onlineReadyBtn').hidden=false;$('onlineReadyBtn').disabled=false;$('onlineReadyBtn').textContent='ハンドに参加する';$('community').replaceChildren(...Array.from({length:5},()=>{const e=document.createElement('span');e.className='card back';e.textContent='♛';return e;}));return;}
-    currentHand=hand;
+    if(!hand){if(currentHand)readyForCurrentHand=false;currentHand=null;clearInterval(timerId);seconds=turnDuration===0?'∞':'—';updateTimer();setActions(false);$('handStatus').textContent='テーブル待機中';$('onlineReadyBtn').hidden=readyForCurrentHand;$('onlineReadyBtn').disabled=false;$('onlineReadyBtn').textContent='ハンドに参加する';$('community').replaceChildren(...Array.from({length:5},()=>{const e=document.createElement('span');e.className='card back';e.textContent='♛';return e;}));return;}
+    currentHand=hand;readyForCurrentHand=false;
     $('onlineReadyBtn').hidden=true;
     $('handStatus').textContent='HAND #'+hand.hand_no+' / '+hand.status.toUpperCase();
     $('pot').textContent=Number(hand.pot||0).toLocaleString();
@@ -262,13 +262,14 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const {data,error}=await client.from('table_seats').select('seat_no,user_id,stack,presence_status,profiles(display_name)').eq('table_id',id).order('seat_no');
     if(error){lobbyStatus.textContent='着席状況取得エラー：'+error.message;return;}
     const occupied=new Map((data||[]).map(s=>[Number(s.seat_no),s]));
+    const mySeatNo=Number((data||[]).find(s=>s.user_id===currentUser?.id)?.seat_no||1);
     if($('playerCountDisplay'))$('playerCountDisplay').textContent='PLAYERS '+(data||[]).length+' / 9';
     const tableSeats=$('tableSeats');
     if(tableSeats){
       tableSeats.replaceChildren();
       for(let n=1;n<=9;n++){
         const s=occupied.get(n), seat=document.createElement('div');
-        seat.className='seat seat-'+(n-1)+(s?'':' seat-empty');
+        const visualSeat=((n-mySeatNo+9)%9);seat.className='seat seat-pos-'+visualSeat+(s?'':' seat-empty');
         if(s){
           const name=s.profiles?.display_name||'Player';
           const avatar=document.createElement('span');avatar.className='avatar';avatar.textContent=Array.from(name)[0]||'P';seat.appendChild(avatar);
@@ -332,9 +333,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     tableEntryRequested=true;lobbyStatus.textContent='参加資格と席を確認しています…';
     const {data,error}=await client.functions.invoke('manage',{body:{action:'player_ready',tableId}});
     if(error||data?.error){lobbyStatus.textContent='参加できません：'+(data?.error||error?.message||'サーバー応答がありません。');return false;}
+    readyForCurrentHand=true;
     setScreen('table');
-    $('onlineReadyBtn').hidden=false;$('onlineReadyBtn').disabled=false;
-    $('onlineReadyBtn').textContent='参加準備完了：'+Number(data.readyCount||0)+'人';
+    $('onlineReadyBtn').hidden=true;$('onlineReadyBtn').disabled=false;
     if(data.shouldStart){
       const started=await client.functions.invoke('manage',{body:{action:'start_hand',tableId}});
       if(started.error||started.data?.error){$('onlineReadyBtn').textContent='もう一度参加する';lobbyStatus.textContent='ハンド開始待機：'+(started.data?.error||started.error?.message);return false;}
@@ -424,7 +425,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     btn.disabled=true;btn.textContent='参加準備中…';
     const {data,error}=await client.functions.invoke('manage',{body:{action:'player_ready',tableId:tableSelect.value}});
     if(error||data?.error){btn.disabled=false;btn.textContent='ハンドに参加する';toast('参加できません：'+(data?.error||error?.message));return;}
-    btn.textContent='参加準備完了：'+data.readyCount+'人';
+    readyForCurrentHand=true;btn.hidden=true;
     if(data.shouldStart){
       const started=await client.functions.invoke('manage',{body:{action:'start_hand',tableId:tableSelect.value}});
       if(started.error||started.data?.error){btn.disabled=false;btn.textContent='もう一度参加する';toast('自動開始待機中：'+(started.data?.error||started.error?.message));}
