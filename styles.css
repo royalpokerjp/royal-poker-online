@@ -969,3 +969,5 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
 .account-quick-panel[hidden]{display:none!important}.account-quick-card{position:relative;width:min(100%,320px);padding:24px 18px 18px;background:linear-gradient(145deg,#1b1913,#080808);border:1px solid #b99a54;border-radius:15px;color:#f5e9c9;box-shadow:0 18px 55px #000b}
 .account-quick-card h2{margin:10px 0;color:#f5e9c9}.account-quick-close{position:absolute;right:10px;top:9px;width:32px;height:32px;border:1px solid #8d713b;border-radius:50%;background:#100f0b;color:#f1d58c;font-size:22px}
 .account-quick-card .outline-btn{min-height:42px;padding:8px 18px}
+
+.seat-away{display:inline-block;margin-top:2px;padding:2px 6px;border:1px solid #b08d4a;border-radius:10px;color:#e0bd72;font-size:9px;letter-spacing:.06em;background:#21190d}
