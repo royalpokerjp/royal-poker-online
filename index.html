@@ -102,7 +102,7 @@
   window.ROYAL_POKER_SUPABASE_URL='https://jwddgumhsqwteiksbvbu.supabase.co';
   window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY='sb_publishable_HYHOa8j9AtraSLLyTJgrmw_U4wtIPWT';
   if(status)status.textContent='ログイン画面を起動しています…';
-  await loadScript('./app.js?v=20261225-8');
+  await loadScript('./app.js?v=20261225-9');
   if(status&&status.textContent==='ログイン画面を起動しています…')status.textContent='ログイン画面を起動できませんでした。ページを再読み込みしてください。';
  }catch(error){
   if(status)status.textContent='認証システムを起動できません：'+(error?.message||String(error));
@@ -112,7 +112,7 @@
 </script>
 <script>
 if('serviceWorker' in navigator){
- navigator.serviceWorker.register('./sw.js?v=20261225-8',{updateViaCache:'none'})
+ navigator.serviceWorker.register('./sw.js?v=20261225-9',{updateViaCache:'none'})
  .then(reg=>reg.update()).catch(()=>{});
 }
 </script></body></html>
