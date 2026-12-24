@@ -1015,3 +1015,59 @@ body[data-screen="table"] .seat:has(#yourStack) .hole .card {
     height: clamp(70px, 18vw, 80px) !important;
   }
 }
+
+
+/* FINAL MOBILE TABLE CARD GEOMETRY: 3-card flop above centered turn + river */
+body[data-screen="table"] .poker-table > .community {
+  position:absolute !important;
+  top:45% !important;
+  left:50% !important;
+  right:auto !important;
+  bottom:auto !important;
+  width:276px !important;
+  max-width:94% !important;
+  height:auto !important;
+  display:grid !important;
+  grid-template-columns:repeat(6, 1fr) !important;
+  grid-template-rows:auto auto !important;
+  column-gap:0 !important;
+  row-gap:9px !important;
+  justify-items:center !important;
+  align-items:center !important;
+  transform:translate(-50%,-50%) !important;
+  z-index:4 !important;
+}
+body[data-screen="table"] .poker-table > .community > .card {
+  box-sizing:border-box !important;
+  width:80px !important;
+  height:120px !important;
+  min-width:0 !important;
+  padding:0 !important;
+  font-size:40px !important;
+  line-height:1 !important;
+  border-radius:8px !important;
+  border-width:3px !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+}
+body[data-screen="table"] .poker-table > .community > .card:nth-child(1) {grid-column:1 / span 2 !important;grid-row:1 !important}
+body[data-screen="table"] .poker-table > .community > .card:nth-child(2) {grid-column:3 / span 2 !important;grid-row:1 !important}
+body[data-screen="table"] .poker-table > .community > .card:nth-child(3) {grid-column:5 / span 2 !important;grid-row:1 !important}
+body[data-screen="table"] .poker-table > .community > .card:nth-child(4) {grid-column:2 / span 2 !important;grid-row:2 !important}
+body[data-screen="table"] .poker-table > .community > .card:nth-child(5) {grid-column:4 / span 2 !important;grid-row:2 !important}
+
+/* Enlarge only the signed-in player's two hole cards, not other seats. */
+body[data-screen="table"] .poker-table .seat:has(#yourStack) .hole .card {
+  width:96px !important;
+  height:144px !important;
+  min-width:0 !important;
+  font-size:48px !important;
+  border-radius:9px !important;
+  border-width:3px !important;
+}
+@media (max-width:390px) {
+  body[data-screen="table"] .poker-table > .community {width:264px !important;row-gap:7px !important}
+  body[data-screen="table"] .poker-table > .community > .card {width:76px !important;height:114px !important;font-size:38px !important}
+  body[data-screen="table"] .poker-table .seat:has(#yourStack) .hole .card {width:91px !important;height:137px !important;font-size:45px !important}
+}
