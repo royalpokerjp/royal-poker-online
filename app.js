@@ -198,13 +198,12 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const tableName=currentRecoverySnapshot.tables?.name||'前回のテーブル';
     $('chipRecoveryInfo').textContent=tableName+' / 保存残高 '+Number(currentRecoverySnapshot.chips).toLocaleString()+' chips';
     $('requestChipRecoveryBtn').disabled=false;
-    $('requestChipRecoveryBtn').textContent='この残高で復帰する';
-    $('chipRecoveryStatus').textContent='前回のチップ残高で復帰できます。';
+    $('requestChipRecoveryBtn').textContent='参加';
+    $('chipRecoveryStatus').textContent='前回のチップ残高で復帰します。';
   };
   $('requestChipRecoveryBtn').addEventListener('click',async()=>{
     if(!currentRecoverySnapshot)return;
     const snapshot=currentRecoverySnapshot;
-    if(!window.confirm('前回のチップ残高 '+Number(snapshot.chips).toLocaleString()+' chips で '+(snapshot.tables?.name||'前回のテーブル')+' に復帰しますか？'))return;
     const button=$('requestChipRecoveryBtn');button.disabled=true;$('chipRecoveryStatus').textContent='席を復帰しています…';
     const {data,error}=await client.functions.invoke('manage',{body:{action:'resume_seat',tableId:snapshot.table_id}});
     if(error||data?.error){$('chipRecoveryStatus').textContent='復帰できません：'+(data?.error||error?.message);button.disabled=false;return;}
