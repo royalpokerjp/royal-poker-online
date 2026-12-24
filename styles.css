@@ -1301,3 +1301,20 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
     top:18%!important;
   }
 }
+
+
+/* Own hole cards tuck behind the YOU label: hide the lower third without resizing. */
+@media (max-width:600px) {
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards {
+    bottom:calc(100% - 22.4px)!important;
+    z-index:12!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) .seat-name {
+    position:relative!important;
+    z-index:14!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) .seat-stack {
+    position:relative!important;
+    z-index:13!important;
+  }
+}
