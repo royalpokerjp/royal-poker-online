@@ -102,12 +102,21 @@
   window.ROYAL_POKER_SUPABASE_URL='https://jwddgumhsqwteiksbvbu.supabase.co';
   window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY='sb_publishable_HYHOa8j9AtraSLLyTJgrmw_U4wtIPWT';
   if(status)status.textContent='ログイン画面を起動しています…';
-  try {
-   await loadScript('./app.js?v=20261225-11');
-  } catch(localLoadError) {
-   if(status)status.textContent='アプリ本体を別経路から読み込んでいます…';
-   await loadScript('https://raw.githubusercontent.com/royalpokerjp/royal-poker-online/9b24b231825cb835f8daeadca4e20baf24dd5334/app.js');
+  const appSources=[
+   './app.js?v=20261225-17',
+   'https://raw.githubusercontent.com/royalpokerjp/royal-poker-online/main/app.js?v=20261225-17',
+   'https://cdn.jsdelivr.net/gh/royalpokerjp/royal-poker-online@main/app.js?v=20261225-17'
+  ];
+  let appLoaded=false,lastAppError=null;
+  for(const source of appSources){
+   try{
+    if(status)status.textContent='アプリ本体を読み込んでいます…';
+    await loadScript(source);
+    appLoaded=true;
+    break;
+   }catch(loadError){lastAppError=loadError;console.warn('App source failed:',source,loadError);}
   }
+  if(!appLoaded)throw new Error('アプリ本体を読み込めません。時間をおいて再読み込みしてください。'+(lastAppError?.message?'（'+lastAppError.message+'）':''));
   if(status&&status.textContent==='ログイン画面を起動しています…')status.textContent='ログイン画面を起動できませんでした。ページを再読み込みしてください。';
  }catch(error){
   if(status)status.textContent='認証システムを起動できません：'+(error?.message||String(error));
@@ -117,7 +126,7 @@
 </script>
 <script>
 if('serviceWorker' in navigator){
- navigator.serviceWorker.register('./sw.js?v=20261225-16',{updateViaCache:'none'})
+ navigator.serviceWorker.register('./sw.js?v=20261225-17',{updateViaCache:'none'})
  .then(reg=>reg.update()).catch(()=>{});
 }
 </script></body></html>
