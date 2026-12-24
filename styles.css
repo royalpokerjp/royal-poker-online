@@ -1377,3 +1377,51 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
     z-index:13!important;
   }
 }
+
+
+/* Reliable selector for the hero hand: gentle inward fan, same card size and seat anchor. */
+@media (max-width:600px) {
+  body[data-screen="table"] #yourCards {
+    display:block!important;
+    position:absolute!important;
+    left:50%!important;
+    right:auto!important;
+    top:auto!important;
+    bottom:calc(100% - 22.4px)!important;
+    width:76px!important;
+    height:67.1px!important;
+    margin:0!important;
+    padding:0!important;
+    gap:0!important;
+    overflow:visible!important;
+    transform:translateX(-50%)!important;
+    z-index:12!important;
+  }
+  body[data-screen="table"] #yourCards > .card {
+    display:grid!important;
+    position:absolute!important;
+    top:0!important;
+    flex:none!important;
+    box-sizing:border-box!important;
+    width:45.1px!important;
+    min-width:45.1px!important;
+    max-width:45.1px!important;
+    height:67.1px!important;
+    min-height:67.1px!important;
+    max-height:67.1px!important;
+    margin:0!important;
+    padding:0!important;
+    transform-origin:bottom center!important;
+    place-items:center!important;
+  }
+  body[data-screen="table"] #yourCards > .card:first-child {
+    left:0!important;
+    transform:rotate(-9deg)!important;
+    z-index:1!important;
+  }
+  body[data-screen="table"] #yourCards > .card:last-child {
+    left:27px!important;
+    transform:rotate(9deg)!important;
+    z-index:2!important;
+  }
+}
