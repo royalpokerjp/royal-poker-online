@@ -12,6 +12,12 @@
 <div class="auth-actions"><button class="gold-btn" id="onlineJoinBtn">この席に参加申請</button><button class="outline-btn" id="onlineRefreshBtn">更新</button></div>
 <p class="micro" id="onlineLobbyStatus" role="status">ログイン後にテーブル一覧を表示します。</p>
 <div id="onlineSeatList"></div>
+<section class="info-card" id="chipRecoveryPanel" hidden>
+<div class="eyebrow">CHIP RECOVERY</div><h2>保存チップの復帰申請</h2>
+<p class="muted" id="chipRecoveryInfo">離席時に保存されたチップ残高を確認できます。</p>
+<div class="auth-actions"><button class="gold-btn" id="requestChipRecoveryBtn" type="button">保存残高で復帰申請</button></div>
+<p class="micro" id="chipRecoveryStatus" role="status"></p>
+</section>
 <div class="admin-lobby-tools" id="adminLobbyTools" hidden><div class="eyebrow">ADMIN CONTROL CENTER</div><h2>管理者コントロール</h2><p class="muted">テーブルの公開と参加申請の承認をここから管理します。</p>
 <section class="info-card admin-card" id="adminRequestsCard" hidden>
 <div class="eyebrow">ADMIN CONTROL</div><h2>申請管理</h2>
@@ -90,7 +96,7 @@
   window.ROYAL_POKER_SUPABASE_URL='https://jwddgumhsqwteiksbvbu.supabase.co';
   window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY='sb_publishable_HYHOa8j9AtraSLLyTJgrmw_U4wtIPWT';
   if(status)status.textContent='ログイン画面を起動しています…';
-  await loadScript('./app.js?v=20261224-30');
+  await loadScript('./app.js?v=20261224-31');
   if(status&&status.textContent==='ログイン画面を起動しています…')status.textContent='ログイン画面を起動できませんでした。ページを再読み込みしてください。';
  }catch(error){
   if(status)status.textContent='認証システムを起動できません：'+(error?.message||String(error));
