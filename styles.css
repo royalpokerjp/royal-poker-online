@@ -1318,3 +1318,62 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
     z-index:13!important;
   }
 }
+
+
+/* Fan the two hole cards into a compact, overlapping pair for every player. */
+@media (max-width:600px) {
+  body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole {
+    width:37px!important;
+    height:41px!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole > .card:first-child {
+    left:0!important;
+    transform:rotate(-13deg)!important;
+    transform-origin:bottom right!important;
+    z-index:1!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole > .card:last-child {
+    left:10px!important;
+    transform:rotate(13deg)!important;
+    transform-origin:bottom left!important;
+    z-index:2!important;
+  }
+
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards {
+    width:76px!important;
+    height:67.1px!important;
+    gap:0!important;
+    overflow:visible!important;
+    bottom:calc(100% - 22.4px)!important;
+    z-index:12!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards > .card {
+    position:absolute!important;
+    top:0!important;
+    width:45.1px!important;
+    min-width:45.1px!important;
+    max-width:45.1px!important;
+    height:67.1px!important;
+    min-height:67.1px!important;
+    max-height:67.1px!important;
+    transform-origin:bottom center!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards > .card:first-child {
+    left:0!important;
+    transform:rotate(-13deg)!important;
+    z-index:1!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards > .card:last-child {
+    left:27px!important;
+    transform:rotate(13deg)!important;
+    z-index:2!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) .seat-name {
+    position:relative!important;
+    z-index:14!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) .seat-stack {
+    position:relative!important;
+    z-index:13!important;
+  }
+}
