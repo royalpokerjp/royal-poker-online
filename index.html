@@ -1,9 +1,10 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090909"><meta name="description" content="ROYAL POKER - Texas Hold'em"><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./styles.css?v=20261225-2"><title>ROYAL POKER</title></head><body data-screen="login">
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090909"><meta name="description" content="ROYAL POKER - Texas Hold'em"><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./styles.css?v=20261225-3"><title>ROYAL POKER</title></head><body data-screen="login">
 <header class="topbar"><button class="outline-btn table-back-btn" id="topMenu" type="button" aria-label="メニュー">☰</button><a class="brand" href="./"><span class="crown">♛</span><span>ROYAL <b>POKER</b></span></a><div class="top-actions"><button class="icon-btn" id="soundBtn" aria-label="効果音">♪</button><button class="icon-btn" id="profileMenuBtn" aria-label="プロフィール">♙</button></div></header>
 <main><section class="hero"><div class="eyebrow">PRIVATE TEXAS HOLD’EM</div><h1>ROYAL <em>POKER</em></h1><p>勝負を、気品あるテーブルで。</p></section>
 <section class="info-card" id="onlineLobby" hidden>
 <div class="eyebrow">ONLINE LOBBY</div><h2>オンラインテーブル</h2>
 <p class="muted">プレイヤーは参加申請後、管理者の許可が出ると参加できます。管理者はテーブルを設定して直接参加できます。</p>
+<div id="normalLobbyJoinControls">
 <div class="auth-grid">
 <label>テーブル<select id="onlineTableSelect"><option value="">テーブルを読み込み中…</option></select></label>
 <label>希望シート<select id="onlineSeatSelect"><option value="1">Seat 1</option><option value="2">Seat 2</option><option value="3">Seat 3</option><option value="4">Seat 4</option><option value="5">Seat 5</option><option value="6">Seat 6</option><option value="7">Seat 7</option><option value="8">Seat 8</option><option value="9">Seat 9</option></select></label>
@@ -12,6 +13,7 @@
 <div class="auth-actions"><button class="gold-btn" id="onlineJoinBtn">この席に参加申請</button><button class="outline-btn" id="onlineRefreshBtn">更新</button></div>
 <p class="micro" id="onlineLobbyStatus" role="status">ログイン後にテーブル一覧を表示します。</p>
 <div id="onlineSeatList"></div>
+</div>
 <section class="info-card" id="chipRecoveryPanel" hidden>
 <div class="eyebrow">CHIP RECOVERY</div><h2>前回のチップで復帰します</h2>
 <p class="muted" id="chipRecoveryInfo">前回のチップ残高で元の席に復帰します。</p>
@@ -34,15 +36,18 @@
   <div id="adminCardsResult"></div>
   <div class="rule-row"><strong>先読み（未来のコミュニティカード）</strong><p class="micro">管理者専用機能：全プレイヤーの手札と、まだ公開されていないコミュニティカード5枚をサーバーから確認できます。閲覧記録は保存しません。</p></div>
 </div>
-</section><section class="info-card admin-card" id="adminSettingsCard" hidden><button class="outline-btn admin-panel-close" id="adminSettingsCloseBtn" type="button">閉じる</button><div class="eyebrow">PARENT / ADMIN</div><h2>管理者設定：ブラインド</h2><p class="muted">ブラインドとレーキ率を変更できます。設定はサーバーに保存され、以降のハンドに適用されます。</p><div class="blind-form"><label>スモールブラインド<input id="smallBlindInput" type="number" min="1" step="1" value="100"></label><label>ビッグブラインド<input id="bigBlindInput" type="number" min="2" step="1" value="200"></label><label>レーキ率（%）<input id="rakePercentInput" type="number" min="0" max="10" step="0.1" value="5"></label><button class="gold-btn" id="saveBlindBtn">ゲーム設定を保存</button></div><p class="micro" id="blindStatus">現在の設定：100 / 200 / レーキ 5%</p></section><section class="info-card admin-card" id="adminTableSettingsCard" hidden>
+</section><section class="info-card admin-card" id="adminSettingsCard" hidden><input id="smallBlindInput" type="hidden" value="100"><input id="bigBlindInput" type="hidden" value="200"><input id="rakePercentInput" type="hidden" value="5"><button id="saveBlindBtn" type="button" hidden></button><p id="blindStatus" hidden></p></section><section class="info-card admin-card" id="adminTableSettingsCard" hidden>
 <button class="outline-btn admin-panel-close" id="adminTableSettingsCloseBtn" type="button">閉じる</button><div class="eyebrow">TABLE CONTROL</div><h2>テーブル別オンライン設定</h2>
 <p class="muted">テーブルをオンラインにする前に、持ち時間と延長時間を設定します。設定はテーブルごとに保存されます。</p>
 <div class="auth-grid">
 <label>対象テーブル<select id="adminTableSelect"><option value="">テーブルを選択</option></select></label>
+<label>スモールブラインド<input id="smallBlindInput" type="number" min="1" step="1" value="100"></label>
+<label>ビッグブラインド<input id="bigBlindInput" type="number" min="2" step="1" value="200"></label>
+<label>レーキ率（%）<input id="rakePercentInput" type="number" min="0" max="10" step="0.1" value="5"></label>
 <label>持ち時間<select id="adminTurnSecondsSelect"><option value="20">20秒</option><option value="30">30秒</option><option value="45">45秒</option><option value="60">60秒</option><option value="0">無制限</option></select></label>
 <label>延長時間<select id="adminExtensionSecondsSelect"><option value="0">0秒（延長なし）</option><option value="5">5秒</option><option value="10">10秒</option><option value="20">20秒</option><option value="30">30秒</option><option value="-1">無制限（そのターンの時間制限解除）</option></select></label>
 </div>
-<div class="auth-actions"><button class="gold-btn" id="adminOpenTableBtn">設定を保存してオンライン</button><button class="outline-btn" id="adminCloseTableBtn">オフラインにする</button></div>
+<div class="auth-actions"><button class="gold-btn" id="saveBlindBtn" type="button">設定を保存してオンライン</button><button class="gold-btn" id="adminOpenTableBtn" hidden>設定を保存してオンライン</button><button class="outline-btn" id="adminCloseTableBtn">オフラインにする</button></div>
 <p class="micro" id="adminTableSettingsStatus" role="status">管理者ログイン後に設定できます。</p>
 </section>
 </div>
@@ -96,7 +101,7 @@
   window.ROYAL_POKER_SUPABASE_URL='https://jwddgumhsqwteiksbvbu.supabase.co';
   window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY='sb_publishable_HYHOa8j9AtraSLLyTJgrmw_U4wtIPWT';
   if(status)status.textContent='ログイン画面を起動しています…';
-  await loadScript('./app.js?v=20261225-4');
+  await loadScript('./app.js?v=20261225-5');
   if(status&&status.textContent==='ログイン画面を起動しています…')status.textContent='ログイン画面を起動できませんでした。ページを再読み込みしてください。';
  }catch(error){
   if(status)status.textContent='認証システムを起動できません：'+(error?.message||String(error));
