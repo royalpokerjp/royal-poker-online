@@ -102,7 +102,12 @@
   window.ROYAL_POKER_SUPABASE_URL='https://jwddgumhsqwteiksbvbu.supabase.co';
   window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY='sb_publishable_HYHOa8j9AtraSLLyTJgrmw_U4wtIPWT';
   if(status)status.textContent='ログイン画面を起動しています…';
-  await loadScript('./app.js?v=20261225-9');
+  try {
+   await loadScript('./app.js?v=20261225-10');
+  } catch(localLoadError) {
+   if(status)status.textContent='アプリ本体を別経路から読み込んでいます…';
+   await loadScript('https://raw.githubusercontent.com/royalpokerjp/royal-poker-online/9b24b231825cb835f8daeadca4e20baf24dd5334/app.js');
+  }
   if(status&&status.textContent==='ログイン画面を起動しています…')status.textContent='ログイン画面を起動できませんでした。ページを再読み込みしてください。';
  }catch(error){
   if(status)status.textContent='認証システムを起動できません：'+(error?.message||String(error));
@@ -112,7 +117,7 @@
 </script>
 <script>
 if('serviceWorker' in navigator){
- navigator.serviceWorker.register('./sw.js?v=20261225-9',{updateViaCache:'none'})
+ navigator.serviceWorker.register('./sw.js?v=20261225-10',{updateViaCache:'none'})
  .then(reg=>reg.update()).catch(()=>{});
 }
 </script></body></html>
