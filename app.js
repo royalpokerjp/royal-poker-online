@@ -328,8 +328,16 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
         const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_direct_join',tableId:selected.id,seatNo,amount}});
         if(error||data?.error)throw new Error(data?.error||error?.message||'管理者参加に失敗しました');
         seatedTableIdForUser=selected.id;
-        const entered=await enterAndReady();
-        if(!entered)return;
+        // Admin direct entry already creates the authoritative table_seats row.
+        // Do not gate the admin's table screen on the player-ready queue.
+        tableEntryRequested=true;
+        setScreen('table');
+        $('onlineReadyBtn').hidden=false;
+        $('onlineReadyBtn').disabled=false;
+        $('onlineReadyBtn').textContent='ハンドに参加する';
+        lobbyStatus.textContent='管理者としてテーブルに参加しました。';
+        await renderLiveHand();
+        await loadSeats();
         return;
       }
       if(approvedJoinTableId===selected.id||seatedTableIdForUser===selected.id){
