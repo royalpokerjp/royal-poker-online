@@ -77,6 +77,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
 
   const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
   let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, hasTermsConsent=false, isAdminUser=false;
+  let currentSessionAccessToken=null, heartbeatTimer=null, lastCleanupAt=0;
   const TERMS_VERSION='2026-12-23-v1';
   let tableEntryRequested=false, approvedJoinTableId=null, seatedTableIdForUser=null;
   const setScreen=(screen)=>{
@@ -120,6 +121,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const syncAdminTableForm=()=>{const t=tablesCache.find(x=>x.id===adminTableSelect.value);if(!t)return;$('adminTurnSecondsSelect').value=String(t.turn_seconds??20);$('adminExtensionSecondsSelect').value=String(t.extension_seconds??20);$('adminTableSettingsStatus').textContent=t.name+'：'+(t.is_open?'オンライン':'オフライン')+' / 持ち時間 '+(Number(t.turn_seconds)===0?'無制限':t.turn_seconds+'秒')+' / 延長 '+(Number(t.extension_seconds)===-1?'無制限':t.extension_seconds+'秒');};
   const updateTableTimerLabels=(t)=>{if(!t)return;turnDuration=Number(t.turn_seconds??20);extensionDuration=Number(t.extension_seconds??20);$('rulesTurnTime').textContent=turnDuration===0?'無制限':turnDuration+'秒';$('rulesExtensionTime').textContent=extensionDuration===-1?'無制限（そのターンの時間制限解除）':extensionDuration===0?'0秒（延長なし）':extensionDuration+'秒（最大5回）';$('timer').textContent=turnDuration===0?'∞':String(turnDuration);$('extendBtn').textContent=extensionDuration===-1?'無制限延長':extensionDuration===0?'延長なし':'+'+extensionDuration+'秒 延長';};
   const loadLobby=async()=>{
+    await client.functions.invoke('manage',{body:{action:'cleanup_stale_seats'}}).catch(()=>{});
     const {data,error}=await client.from('tables').select('id,name,is_open,max_players,max_entry_chips,max_rebuy_chips,turn_seconds,extension_seconds,status').order('name');
     if(error){lobbyStatus.textContent='テーブル取得エラー：'+error.message;return;}
     tablesCache=data||[];
@@ -136,10 +138,13 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(currentUser){
       const {data:mySeats}=await client.from('table_seats').select('table_id').eq('user_id',currentUser.id).limit(1);
       const seatedTableId=mySeats?.[0]?.table_id;
-      if(seatedTableId){seatedTableIdForUser=seatedTableId;
+      if(seatedTableId){
         const seatedTable=tablesCache.find(t=>t.id===seatedTableId);
-        if(seatedTable&&!([...tableSelect.options].some(o=>o.value===seatedTableId))){const o=document.createElement('option');o.value=seatedTableId;o.textContent=seatedTable.name+'（着席中）';tableSelect.appendChild(o);}
-        if([...tableSelect.options].some(o=>o.value===seatedTableId))tableSelect.value=seatedTableId;
+        if(seatedTable?.is_open){
+          seatedTableIdForUser=seatedTableId;
+          if(!([...tableSelect.options].some(o=>o.value===seatedTableId))){const o=document.createElement('option');o.value=seatedTableId;o.textContent=seatedTable.name+'（着席中）';tableSelect.appendChild(o);}
+          if([...tableSelect.options].some(o=>o.value===seatedTableId))tableSelect.value=seatedTableId;
+        }else{seatedTableIdForUser=null;}
       } else if(!isAdminUser){
         const {data:approved}=await client.from('join_requests').select('table_id').eq('user_id',currentUser.id).eq('status','funded').order('funded_at',{ascending:false}).limit(1).maybeSingle();
         if(approved?.table_id){
@@ -194,6 +199,12 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   };
   const loadSeats=async()=>{
     const id=tableSelect.value;seatList.replaceChildren();if(!id){if(currentUser)setScreen('lobby');return;}
+    const selectedTable=tablesCache.find(t=>t.id===id);
+    if(!selectedTable?.is_open){
+      if($('playerCountDisplay'))$('playerCountDisplay').textContent='PLAYERS 0 / 9';
+      if($('tableSeats'))$('tableSeats').replaceChildren();
+      return;
+    }
     const {data,error}=await client.from('table_seats').select('seat_no,user_id,stack,profiles(display_name)').eq('table_id',id).order('seat_no');
     if(error){lobbyStatus.textContent='着席状況取得エラー：'+error.message;return;}
     const occupied=new Map((data||[]).map(s=>[Number(s.seat_no),s]));
@@ -274,28 +285,31 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     await loadSeats();return true;
   };
   $('onlineJoinBtn').addEventListener('click',async()=>{
+    const btn=$('onlineJoinBtn');
     if(!currentUser){lobbyStatus.textContent='先にログインしてください。';return;}
-    if(!tableSelect.value){lobbyStatus.textContent='参加できるテーブルがありません。';return;}
-    const btn=$('onlineJoinBtn');btn.disabled=true;
+    const selected=tablesCache.find(t=>t.id===tableSelect.value);
+    if(!selected?.is_open){lobbyStatus.textContent='このテーブルはオフラインです。オンラインのテーブルを選択してください。';return;}
     const amount=Number($('onlineJoinAmount').value),seatNo=Number($('onlineSeatSelect').value);
-    if(isAdminUser){
-      const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_direct_join',tableId:tableSelect.value,seatNo,amount}});
-      if(error||data?.error){btn.disabled=false;lobbyStatus.textContent='管理者参加に失敗しました：'+(data?.error||error?.message);return;}
-      if(data?.already_seated){seatedTableIdForUser=tableSelect.value;await loadSeats();lobbyStatus.textContent='すでにこのテーブルに参加しています。';btn.disabled=false;return;}
-      seatedTableIdForUser=tableSelect.value;
-      lobbyStatus.textContent='管理者として直接参加しました。';
-      await enterAndReady();btn.disabled=false;return;
-    }
-    if(approvedJoinTableId===tableSelect.value||seatedTableIdForUser===tableSelect.value){
-      lobbyStatus.textContent='参加可能です。テーブルに入ります。';
-      await enterAndReady();btn.disabled=false;return;
-    }
-    tableEntryRequested=true;
-    const {data,error}=await client.functions.invoke('manage',{body:{action:'request_join',tableId:tableSelect.value,seatNo,amount}});
-    if(error||data?.error){tableEntryRequested=false;btn.disabled=false;lobbyStatus.textContent='参加できません：'+(data?.message||data?.error||error?.message);return;}
-    if(data?.already_seated){lobbyStatus.textContent=data.message;await loadSeats();btn.disabled=false;return;}
-    lobbyStatus.textContent='参加申請を受け付けました。管理者の許可をお待ちください。';
-    btn.disabled=false;
+    btn.disabled=true;
+    try{
+      if(isAdminUser){
+        const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_direct_join',tableId:selected.id,seatNo,amount}});
+        if(error||data?.error)throw new Error(data?.error||error?.message||'管理者参加に失敗しました');
+        seatedTableIdForUser=selected.id;
+        lobbyStatus.textContent='管理者として直接参加しました。';
+        await enterAndReady();return;
+      }
+      if(approvedJoinTableId===selected.id||seatedTableIdForUser===selected.id){
+        lobbyStatus.textContent='参加可能です。テーブルに入ります。';
+        await enterAndReady();return;
+      }
+      tableEntryRequested=true;
+      const {data,error}=await client.functions.invoke('manage',{body:{action:'request_join',tableId:selected.id,seatNo,amount}});
+      if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'参加申請に失敗しました');
+      if(data?.already_seated){seatedTableIdForUser=selected.id;await loadSeats();lobbyStatus.textContent=data.message||'すでに着席しています。';return;}
+      lobbyStatus.textContent='参加申請を受け付けました。管理者の許可をお待ちください。';
+    }catch(error){tableEntryRequested=false;lobbyStatus.textContent='参加できません：'+(error?.message||String(error));}
+    finally{btn.disabled=false;}
   });
   tableSelect.addEventListener('change',syncJoinButtonLabel);
   window.royalPokerExtendTurn=async()=>{if(!currentHand)return;const {data,error}=await client.functions.invoke('manage',{body:{action:'extend_turn',handId:currentHand.id}});if(error||data?.error){toast('延長できません：'+(data?.error||error?.message));return;}extensions=Number(data.result.extensions_remaining);if(data.result.unlimited||!data.result.deadline_at){clearInterval(timerId);seconds=Infinity;setActions(true);$('extendBtn').disabled=true;}else startTimer(data.result.deadline_at);updateTimer();};
@@ -465,6 +479,7 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
   });
   async function refresh(session){
     currentUser=session?.user||null;
+    currentSessionAccessToken=session?.access_token||null;
     if(!session?.user){
       isAdminUser=false;approvedJoinTableId=null;seatedTableIdForUser=null;tableEntryRequested=false;
       setScreen('login');hasTermsConsent=false;profileLabel.textContent='未ログイン';
@@ -529,6 +544,19 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
     syncJoinButtonLabel();
     if(isAdminUser){await loadSettings();if(typeof loadAdminRequests==='function')await loadAdminRequests();}
   };
+  const sendPresenceHeartbeat=async()=>{
+    if(!currentUser||!seatedTableIdForUser)return;
+    await client.functions.invoke('manage',{body:{action:'heartbeat',tableId:seatedTableIdForUser}});
+    if(Date.now()-lastCleanupAt>5*60*1000){lastCleanupAt=Date.now();await client.functions.invoke('manage',{body:{action:'cleanup_stale_seats'}});}
+  };
+  heartbeatTimer=window.setInterval(()=>{sendPresenceHeartbeat().catch(()=>{});},60*1000);
+  const leaveOnPageExit=()=>{
+    if(!currentUser||!seatedTableIdForUser||!currentSessionAccessToken)return;
+    const url=window.ROYAL_POKER_SUPABASE_URL.replace(/\/$/,'')+'/functions/v1/manage';
+    fetch(url,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','apikey':window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY,'Authorization':'Bearer '+currentSessionAccessToken},body:JSON.stringify({action:'leave_table',tableId:seatedTableIdForUser})}).catch(()=>{});
+  };
+  window.addEventListener('pagehide',leaveOnPageExit);
+  window.addEventListener('beforeunload',leaveOnPageExit);
   client.auth.onAuthStateChange((_event,nextSession)=>{setTimeout(()=>{refresh(nextSession).catch(error=>{setStatus('ログイン後の読み込みに失敗しました：'+(error?.message||error));});},0);});
   try{
     const sessionResult=await Promise.race([client.auth.getSession(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('認証サーバーへの接続がタイムアウトしました。通信状態を確認して再読み込みしてください。')),10000))]);
