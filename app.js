@@ -185,7 +185,29 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const selected=tablesCache.find(t=>t.id===tableSelect.value);
     if(selected){updateTableTimerLabels(selected);$('onlineJoinAmount').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_entry_chips));$('rebuyAmount').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_rebuy_chips));$('onlineSeatSelect').querySelectorAll('option').forEach(o=>o.disabled=Number(o.value)>Number(selected.max_players));}
     await loadSeats();
+    await loadChipRecovery();
   };
+  let currentRecoverySnapshot=null;
+  const loadChipRecovery=async()=>{
+    const panel=$('chipRecoveryPanel');if(!panel||!currentUser){if(panel)panel.hidden=true;return;}
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'get_chip_recovery'}});
+    if(error||data?.error){panel.hidden=true;return;}
+    currentRecoverySnapshot=data?.snapshot||null;
+    panel.hidden=!currentRecoverySnapshot;
+    if(!currentRecoverySnapshot)return;
+    const tableName=currentRecoverySnapshot.tables?.name||'前回のテーブル';
+    $('chipRecoveryInfo').textContent=tableName+' / 保存残高 '+Number(currentRecoverySnapshot.chips).toLocaleString()+' chips / '+(currentRecoverySnapshot.status==='requested'?'管理者の承認待ち':'申請できます');
+    $('requestChipRecoveryBtn').disabled=currentRecoverySnapshot.status==='requested';
+    $('requestChipRecoveryBtn').textContent=currentRecoverySnapshot.status==='requested'?'復帰申請済み':'保存残高で復帰申請';
+    $('chipRecoveryStatus').textContent=currentRecoverySnapshot.status==='requested'?'管理者の承認をお待ちください。':'前回の保存残高を使って参加申請できます。';
+  };
+  $('requestChipRecoveryBtn').addEventListener('click',async()=>{
+    if(!currentRecoverySnapshot)return;
+    const button=$('requestChipRecoveryBtn');button.disabled=true;$('chipRecoveryStatus').textContent='復帰申請を送信しています…';
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'request_chip_recovery',snapshotId:currentRecoverySnapshot.id}});
+    if(error||data?.error){$('chipRecoveryStatus').textContent='申請できません：'+(data?.error||error?.message);button.disabled=false;return;}
+    await loadChipRecovery();if(isAdminUser)await loadAdminRequests();
+  });
   const renderLiveHand=async()=>{
     const id=tableSelect.value;if(!id)return;
     updateTableTimerLabels(tablesCache.find(t=>t.id===id));
@@ -426,8 +448,12 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       for(const accepted of [true,false]){const button=document.createElement('button');button.className=accepted?'gold-btn':'outline-btn';button.textContent=accepted?'この金額で承認':'拒否';
         button.addEventListener('click',async()=>{const approvedAmount=Number(amountInput.value);if(accepted&&(!Number.isSafeInteger(approvedAmount)||approvedAmount<5000||approvedAmount>50000||approvedAmount%5000!==0)){adminStatus.textContent='リバイ承認額は5,000〜50,000の5,000刻みで入力してください。';return;}button.disabled=true;amountInput.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'decide_rebuy',requestId:request.id,accepted,approvedAmount:accepted?approvedAmount:null}});if(error||data?.error){adminStatus.textContent='処理できません：'+(data?.error||error?.message);button.disabled=false;amountInput.disabled=false;return;}await loadAdminRequests();await loadLobby();});controls.appendChild(button);}
     }));
-    adminStatus.textContent='参加申請 '+(joins.data||[]).length+'件 / リバイ申請 '+(rebuys.data||[]).length+'件';
-    $('adminQuickStatus').textContent='参加 '+(joins.data||[]).length+'件 / リバイ '+(rebuys.data||[]).length+'件';
+    (requestData.recoveries||[]).forEach(request=>addRow('保存チップ復帰申請：'+(request.profiles?.display_name||'Player'),(request.tables?.name||'テーブル')+' / Seat '+request.seat_no+' / '+Number(request.chips).toLocaleString()+' chips',controls=>{
+      for(const accepted of [true,false]){const button=document.createElement('button');button.className=accepted?'gold-btn':'outline-btn';button.textContent=accepted?'保存残高を復元':'拒否';
+        button.addEventListener('click',async()=>{button.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'decide_chip_recovery',snapshotId:request.id,accepted}});if(error||data?.error){adminStatus.textContent='処理できません：'+(data?.error||error?.message);button.disabled=false;return;}await loadAdminRequests();await loadLobby();});controls.appendChild(button);}
+    }));
+    adminStatus.textContent='参加申請 '+(joins.data||[]).length+'件 / リバイ申請 '+(rebuys.data||[]).length+'件 / チップ復帰 '+(requestData.recoveries||[]).length+'件';
+    $('adminQuickStatus').textContent='参加 '+(joins.data||[]).length+'件 / リバイ '+(rebuys.data||[]).length+'件 / 復帰 '+(requestData.recoveries||[]).length+'件';
   };
   $('refreshRequestsBtn').addEventListener('click',loadAdminRequests);
   $('adminQuickRefreshBtn').addEventListener('click',loadAdminRequests);
@@ -589,18 +615,35 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
     if(isAdminUser){await loadSettings();if(typeof loadAdminRequests==='function')await loadAdminRequests();}
   };
   const sendPresenceHeartbeat=async()=>{
-    if(!currentUser||!seatedTableIdForUser)return;
+    if(document.visibilityState!=='visible'||!currentUser||!seatedTableIdForUser)return;
     await client.functions.invoke('manage',{body:{action:'heartbeat',tableId:seatedTableIdForUser}});
-    if(Date.now()-lastCleanupAt>5*60*1000){lastCleanupAt=Date.now();await client.functions.invoke('manage',{body:{action:'cleanup_stale_seats'}});}
+    if(Date.now()-lastCleanupAt>60*1000){lastCleanupAt=Date.now();await client.functions.invoke('manage',{body:{action:'cleanup_stale_seats'}});}
   };
-  heartbeatTimer=window.setInterval(()=>{sendPresenceHeartbeat().catch(()=>{});},60*1000);
-  const leaveOnPageExit=()=>{
-    if(!currentUser||!seatedTableIdForUser||!currentSessionAccessToken)return;
-    const url=window.ROYAL_POKER_SUPABASE_URL.replace(/\/$/,'')+'/functions/v1/manage';
-    fetch(url,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','apikey':window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY,'Authorization':'Bearer '+currentSessionAccessToken},body:JSON.stringify({action:'leave_table',tableId:seatedTableIdForUser})}).catch(()=>{});
+  heartbeatTimer=window.setInterval(()=>{sendPresenceHeartbeat().catch(()=>{});},20*1000);
+  let hiddenSince=null, pauseSaveTimer=null, pauseSaveInFlight=false;
+  const savePausedSeat=async()=>{
+    if(pauseSaveInFlight||!currentUser||!seatedTableIdForUser)return;
+    pauseSaveInFlight=true;
+    try{
+      const {data,error}=await client.functions.invoke('manage',{body:{action:'save_pause_snapshot',tableId:seatedTableIdForUser}});
+      if(error||data?.error){setStatus('離席時のチップ保存に失敗しました：'+(data?.error||error?.message));return;}
+      if(data?.saved){seatedTableIdForUser=null;tableEntryRequested=false;await loadLobby();}
+      else if(data?.activeHand){setStatus('ハンド進行中です。終了後にチップ残高を保存します。');}
+    }finally{pauseSaveInFlight=false;}
   };
-  window.addEventListener('pagehide',leaveOnPageExit);
-  window.addEventListener('beforeunload',leaveOnPageExit);
+  const onVisibilityChange=()=>{
+    if(document.visibilityState==='hidden'){
+      if(!hiddenSince)hiddenSince=Date.now();
+      if(pauseSaveTimer)clearTimeout(pauseSaveTimer);
+      pauseSaveTimer=setTimeout(()=>{if(document.visibilityState==='hidden')savePausedSeat().catch(()=>{});},60*1000);
+    }else{
+      const awayFor=hiddenSince?Date.now()-hiddenSince:0;
+      hiddenSince=null;if(pauseSaveTimer){clearTimeout(pauseSaveTimer);pauseSaveTimer=null;}
+      if(awayFor>=60*1000)savePausedSeat().catch(()=>{});
+      else sendPresenceHeartbeat().catch(()=>{});
+    }
+  };
+  document.addEventListener('visibilitychange',onVisibilityChange);
   client.auth.onAuthStateChange((_event,nextSession)=>{setTimeout(()=>{refresh(nextSession).catch(error=>{setStatus('ログイン後の読み込みに失敗しました：'+(error?.message||error));});},0);});
   try{
     const sessionResult=await Promise.race([client.auth.getSession(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('認証サーバーへの接続がタイムアウトしました。通信状態を確認して再読み込みしてください。')),10000))]);
