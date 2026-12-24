@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090909"><meta name="description" content="ROYAL POKER - Texas Hold'em"><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./styles.css?v=20261223-8"><title>ROYAL POKER</title></head><body data-screen="login">
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090909"><meta name="description" content="ROYAL POKER - Texas Hold'em"><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./styles.css?v=20261225-2"><title>ROYAL POKER</title></head><body data-screen="login">
 <header class="topbar"><button class="outline-btn table-back-btn" id="topMenu" type="button" aria-label="メニュー">☰</button><a class="brand" href="./"><span class="crown">♛</span><span>ROYAL <b>POKER</b></span></a><div class="top-actions"><button class="icon-btn" id="soundBtn" aria-label="効果音">♪</button><button class="icon-btn" id="profileMenuBtn" aria-label="プロフィール">♙</button></div></header>
 <main><section class="hero"><div class="eyebrow">PRIVATE TEXAS HOLD’EM</div><h1>ROYAL <em>POKER</em></h1><p>勝負を、気品あるテーブルで。</p></section>
 <section class="info-card" id="onlineLobby" hidden>
@@ -13,9 +13,9 @@
 <p class="micro" id="onlineLobbyStatus" role="status">ログイン後にテーブル一覧を表示します。</p>
 <div id="onlineSeatList"></div>
 <section class="info-card" id="chipRecoveryPanel" hidden>
-<div class="eyebrow">CHIP RECOVERY</div><h2>保存チップの復帰申請</h2>
-<p class="muted" id="chipRecoveryInfo">離席時に保存されたチップ残高を確認できます。</p>
-<div class="auth-actions"><button class="gold-btn" id="requestChipRecoveryBtn" type="button">保存残高で復帰申請</button></div>
+<div class="eyebrow">CHIP RECOVERY</div><h2>離席中のチップ残高</h2>
+<p class="muted" id="chipRecoveryInfo">前回のチップ残高で元の席に復帰できます。</p>
+<div class="auth-actions"><button class="gold-btn" id="requestChipRecoveryBtn" type="button">この残高で復帰する</button></div>
 <p class="micro" id="chipRecoveryStatus" role="status"></p>
 </section>
 <div class="admin-lobby-tools" id="adminLobbyTools" hidden><div class="eyebrow">ADMIN CONTROL CENTER</div><h2>管理者コントロール</h2><p class="muted">テーブルの公開と参加申請の承認をここから管理します。</p>
@@ -96,7 +96,7 @@
   window.ROYAL_POKER_SUPABASE_URL='https://jwddgumhsqwteiksbvbu.supabase.co';
   window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY='sb_publishable_HYHOa8j9AtraSLLyTJgrmw_U4wtIPWT';
   if(status)status.textContent='ログイン画面を起動しています…';
-  await loadScript('./app.js?v=20261225-1');
+  await loadScript('./app.js?v=20261225-2');
   if(status&&status.textContent==='ログイン画面を起動しています…')status.textContent='ログイン画面を起動できませんでした。ページを再読み込みしてください。';
  }catch(error){
   if(status)status.textContent='認証システムを起動できません：'+(error?.message||String(error));
