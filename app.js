@@ -347,6 +347,19 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const amount=Number($('onlineJoinAmount').value),seatNo=Number($('onlineSeatSelect').value);
     btn.disabled=true;btn.textContent='処理中…';
     try{
+      if(seatedTableIdForUser===selected.id){
+        const {data,error}=await client.functions.invoke('manage',{body:{action:'resume_seat',tableId:selected.id}});
+        if(error||data?.error)throw new Error(data?.error||error?.message||'着席情報の復元に失敗しました');
+        tableEntryRequested=true;
+        setScreen('table');
+        $('onlineReadyBtn').hidden=false;
+        $('onlineReadyBtn').disabled=false;
+        $('onlineReadyBtn').textContent='ハンドに参加する';
+        lobbyStatus.textContent='前回の着席情報を復元しました。保存残高 '+Number(data.seat?.stack||0).toLocaleString()+' chips';
+        await renderLiveHand();
+        await loadSeats();
+        return;
+      }
       if(isAdminUser){
         const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_direct_join',tableId:selected.id,seatNo,amount}});
         if(error||data?.error)throw new Error(data?.error||error?.message||'管理者参加に失敗しました');
