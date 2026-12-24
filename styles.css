@@ -1470,3 +1470,29 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
     z-index:2!important;
   }
 }
+
+
+/* Opponent hole cards: revised to 3/4 of hero-card dimensions, retaining fan. */
+@media (max-width:600px) {
+  body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole {
+    width:52px!important;
+    height:55px!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole > .card {
+    width:33.8px!important;
+    min-width:33.8px!important;
+    max-width:33.8px!important;
+    height:50.3px!important;
+    min-height:50.3px!important;
+    max-height:50.3px!important;
+    font-size:15px!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole > .card:first-child {
+    left:0!important;
+    transform:rotate(-9deg)!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole > .card:last-child {
+    left:18px!important;
+    transform:rotate(9deg)!important;
+  }
+}
