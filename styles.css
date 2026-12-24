@@ -1290,3 +1290,14 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
   }
   body[data-screen="table"] .control-panel .table-ready-btn[hidden]{display:none!important}
 }
+
+
+/* User-approved spacing refinement: keep card dimensions, lift board/pot, open hand gap. */
+@media (max-width:600px) {
+  body[data-screen="table"] .poker-table #community {
+    top:24%!important;
+  }
+  body[data-screen="table"] .poker-table .pot-label {
+    top:18%!important;
+  }
+}
