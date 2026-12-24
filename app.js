@@ -26,6 +26,20 @@ document.querySelectorAll('[data-game-tab]').forEach(b=>b.addEventListener('clic
 $('accountQuickPanel')?.addEventListener('click',event=>{if(event.target.id==='accountQuickPanel')event.currentTarget.hidden=true;});
 $('accountQuickPanel')?.querySelector('.account-quick-close')?.addEventListener('click',()=>{$('accountQuickPanel').hidden=true;});
 $('accountQuickLogout')?.addEventListener('click',()=>{$('accountQuickPanel').hidden=true;$('signOutBtn')?.click();});
+$('saveAccountNameBtn')?.addEventListener('click',async()=>{
+  const input=$('accountDisplayName'),button=$('saveAccountNameBtn'),name=input.value.trim();
+  if(name.length<1||name.length>20){$('accountNameStatus').textContent='表示名は1〜20文字で入力してください。';return;}
+  button.disabled=true;$('accountNameStatus').textContent='保存しています…';
+  try{
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'update_display_name',displayName:name}});
+    if(error||data?.error)throw new Error(data?.error||error?.message||'保存できませんでした');
+    profileLabel.textContent='ログイン中：'+name+' / 権限：'+(isAdminUser?'admin':'player');
+    $('accountQuickStatus').textContent=profileLabel.textContent;
+    $('accountNameStatus').textContent='表示名を保存しました。';
+    await loadLobby();
+  }catch(error){$('accountNameStatus').textContent='保存できません：'+(error?.message||String(error));}
+  finally{button.disabled=false;}
+});
 if($('profileMenuBtn'))$('profileMenuBtn').addEventListener('click',()=>{
  const panel=$('accountQuickPanel');
  if(!panel){setStatus('アカウント画面を読み込めません。再読み込みしてください。');return;}
@@ -272,44 +286,51 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   $('rebuyBtn').addEventListener('click',openRebuyDialog);
 
   const enterAndReady=async()=>{
-    tableEntryRequested=true;setScreen('table');
-    $('onlineReadyBtn').hidden=false;$('onlineReadyBtn').disabled=true;$('onlineReadyBtn').textContent='参加準備中…';
-    const {data,error}=await client.functions.invoke('manage',{body:{action:'player_ready',tableId:tableSelect.value}});
-    if(error||data?.error){$('onlineReadyBtn').disabled=false;$('onlineReadyBtn').textContent='ハンドに参加する';lobbyStatus.textContent='参加準備ができません：'+(data?.error||error?.message);return false;}
-    $('onlineReadyBtn').textContent='参加準備完了：'+data.readyCount+'人';
+    const tableId=tableSelect.value;
+    if(!tableId){lobbyStatus.textContent='テーブルを選択してください。';return false;}
+    tableEntryRequested=true;lobbyStatus.textContent='参加資格と席を確認しています…';
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'player_ready',tableId}});
+    if(error||data?.error){lobbyStatus.textContent='参加できません：'+(data?.error||error?.message||'サーバー応答がありません。');return false;}
+    setScreen('table');
+    $('onlineReadyBtn').hidden=false;$('onlineReadyBtn').disabled=false;
+    $('onlineReadyBtn').textContent='参加準備完了：'+Number(data.readyCount||0)+'人';
     if(data.shouldStart){
-      const started=await client.functions.invoke('manage',{body:{action:'start_hand',tableId:tableSelect.value}});
-      if(started.error||started.data?.error){$('onlineReadyBtn').disabled=false;$('onlineReadyBtn').textContent='もう一度参加する';lobbyStatus.textContent='ハンド開始待機：'+(started.data?.error||started.error?.message);return false;}
+      const started=await client.functions.invoke('manage',{body:{action:'start_hand',tableId}});
+      if(started.error||started.data?.error){$('onlineReadyBtn').textContent='もう一度参加する';lobbyStatus.textContent='ハンド開始待機：'+(started.data?.error||started.error?.message);return false;}
       await renderLiveHand();
     }
     await loadSeats();return true;
   };
   $('onlineJoinBtn').addEventListener('click',async()=>{
     const btn=$('onlineJoinBtn');
+    if(btn.disabled)return;
     if(!currentUser){lobbyStatus.textContent='先にログインしてください。';return;}
     const selected=tablesCache.find(t=>t.id===tableSelect.value);
-    if(!selected?.is_open){lobbyStatus.textContent='このテーブルはオフラインです。オンラインのテーブルを選択してください。';return;}
+    if(!selected){lobbyStatus.textContent='テーブル一覧を更新してください。';return;}
+    if(selected.is_open!==true){lobbyStatus.textContent='このテーブルはオフラインです。';return;}
     const amount=Number($('onlineJoinAmount').value),seatNo=Number($('onlineSeatSelect').value);
-    btn.disabled=true;
+    btn.disabled=true;btn.textContent='処理中…';
     try{
       if(isAdminUser){
         const {data,error}=await client.functions.invoke('manage',{body:{action:'admin_direct_join',tableId:selected.id,seatNo,amount}});
         if(error||data?.error)throw new Error(data?.error||error?.message||'管理者参加に失敗しました');
         seatedTableIdForUser=selected.id;
-        lobbyStatus.textContent='管理者として直接参加しました。';
-        await enterAndReady();return;
+        const entered=await enterAndReady();
+        if(!entered)throw new Error('席は確保しましたが、参加準備が完了していません。画面の案内を確認してください。');
+        return;
       }
       if(approvedJoinTableId===selected.id||seatedTableIdForUser===selected.id){
-        lobbyStatus.textContent='参加可能です。テーブルに入ります。';
-        await enterAndReady();return;
+        const entered=await enterAndReady();
+        if(!entered)throw new Error('承認済みの席を有効化できませんでした。更新して再度お試しください。');
+        return;
       }
-      tableEntryRequested=true;
+      tableEntryRequested=true;lobbyStatus.textContent='参加申請を送信しています…';
       const {data,error}=await client.functions.invoke('manage',{body:{action:'request_join',tableId:selected.id,seatNo,amount}});
       if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'参加申請に失敗しました');
-      if(data?.already_seated){seatedTableIdForUser=selected.id;await loadSeats();lobbyStatus.textContent=data.message||'すでに着席しています。';return;}
+      if(data?.already_seated){seatedTableIdForUser=selected.id;await loadLobby();lobbyStatus.textContent=data.message||'すでに着席しています。';return;}
       lobbyStatus.textContent='参加申請を受け付けました。管理者の許可をお待ちください。';
     }catch(error){tableEntryRequested=false;lobbyStatus.textContent='参加できません：'+(error?.message||String(error));}
-    finally{btn.disabled=false;}
+    finally{btn.disabled=false;syncJoinButtonLabel();}
   });
   tableSelect.addEventListener('change',syncJoinButtonLabel);
   window.royalPokerExtendTurn=async()=>{if(!currentHand)return;const {data,error}=await client.functions.invoke('manage',{body:{action:'extend_turn',handId:currentHand.id}});if(error||data?.error){toast('延長できません：'+(data?.error||error?.message));return;}extensions=Number(data.result.extensions_remaining);if(data.result.unlimited||!data.result.deadline_at){clearInterval(timerId);seconds=Infinity;setActions(true);$('extendBtn').disabled=true;}else startTimer(data.result.deadline_at);updateTimer();};
@@ -509,6 +530,7 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
     }
 
     isAdminUser=String(data?.role||'').trim().toLowerCase()==='admin';
+    $('accountDisplayName').value=data?.display_name||'';
     profileLabel.textContent='ログイン中：'+(data?.display_name||session.user.email)+' / 権限：'+(data?.role||'未作成');
     $('accountQuickStatus').textContent=profileLabel.textContent;
     syncJoinButtonLabel();
