@@ -628,11 +628,19 @@ window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlay
     if(isAdminUser){await loadSettings();if(typeof loadAdminRequests==='function')await loadAdminRequests();}
   };
   const sendPresenceHeartbeat=async()=>{
-    if(document.visibilityState!=='visible'||!currentUser||!seatedTableIdForUser)return;
-    await client.functions.invoke('manage',{body:{action:'heartbeat',tableId:seatedTableIdForUser}});
-    if(Date.now()-lastCleanupAt>60*1000){lastCleanupAt=Date.now();await client.functions.invoke('manage',{body:{action:'cleanup_stale_seats'}});}
+    // A seat is active only while the actual poker table screen is open and visible.
+    if(document.visibilityState!=='visible'||document.body.dataset.screen!=='table'||!currentUser||!seatedTableIdForUser)return;
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'heartbeat',tableId:seatedTableIdForUser}});
+    if(error||data?.error||data?.seated===false){
+      setStatus('接続確認に失敗しました。通信を確認してテーブルを再読み込みしてください。');
+      return;
+    }
+    if(Date.now()-lastCleanupAt>60*1000){
+      lastCleanupAt=Date.now();
+      await client.functions.invoke('manage',{body:{action:'cleanup_stale_seats'}});
+    }
   };
-  heartbeatTimer=window.setInterval(()=>{sendPresenceHeartbeat().catch(()=>{});},20*1000);
+  heartbeatTimer=window.setInterval(()=>{sendPresenceHeartbeat().catch(()=>{});},15*1000);
   let hiddenSince=null, pauseSaveTimer=null, pauseSaveInFlight=false;
   const savePausedSeat=async()=>{
     if(pauseSaveInFlight||!currentUser||!seatedTableIdForUser)return;
