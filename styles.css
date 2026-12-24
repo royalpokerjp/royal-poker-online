@@ -971,3 +971,47 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
 .account-quick-card .outline-btn{min-height:42px;padding:8px 18px}
 
 .seat-away{display:inline-block;margin-top:2px;padding:2px 6px;border:1px solid #b08d4a;border-radius:10px;color:#e0bd72;font-size:9px;letter-spacing:.06em;background:#21190d}
+
+
+/* ROYAL POKER board: three-card flop with turn and river centered beneath */
+body[data-screen="table"] .poker-table .community {
+  top: 45% !important;
+  left: 50% !important;
+  width: min(92%, 330px) !important;
+  display: grid !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  align-items: center !important;
+  justify-items: center !important;
+  column-gap: 2px !important;
+  row-gap: 7px !important;
+  transform: translate(-50%, -50%) !important;
+}
+body[data-screen="table"] .poker-table .community .card {
+  width: clamp(51px, 13.2vw, 76px) !important;
+  height: clamp(76px, 19.8vw, 112px) !important;
+  font-size: clamp(27px, 7vw, 42px) !important;
+  border-width: 2px !important;
+  border-radius: 7px !important;
+}
+body[data-screen="table"] .poker-table .community .card:nth-child(1) { grid-column: 1 / span 2; }
+body[data-screen="table"] .poker-table .community .card:nth-child(2) { grid-column: 3 / span 2; }
+body[data-screen="table"] .poker-table .community .card:nth-child(3) { grid-column: 5 / span 2; }
+body[data-screen="table"] .poker-table .community .card:nth-child(4) { grid-column: 2 / span 2; }
+body[data-screen="table"] .poker-table .community .card:nth-child(5) { grid-column: 4 / span 2; }
+body[data-screen="table"] .seat:has(#yourStack) .hole .card {
+  width: clamp(62px, 16vw, 84px) !important;
+  height: clamp(92px, 23vw, 124px) !important;
+  font-size: clamp(32px, 8vw, 48px) !important;
+  border-width: 2px !important;
+  border-radius: 8px !important;
+}
+@media (max-width: 390px) {
+  body[data-screen="table"] .poker-table .community {
+    width: 96% !important;
+    row-gap: 5px !important;
+  }
+  body[data-screen="table"] .poker-table .community .card {
+    width: clamp(47px, 12.4vw, 53px) !important;
+    height: clamp(70px, 18vw, 80px) !important;
+  }
+}
