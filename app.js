@@ -145,7 +145,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   const recordTermsConsent=async()=>{const button=$('acceptTermsBtn');if(!termsCheckbox.checked){setStatus('規約全文を確認し、同意欄にチェックしてください。');return false;}button.disabled=true;button.textContent='同意を保存しています…';setStatus('利用規約への同意をSupabaseに保存しています…');try{const {data,error}=await client.functions.invoke('manage',{body:{action:'record_consent',termsVersion:TERMS_VERSION,accepted:true}});if(error||data?.error){setStatus('同意を保存できません：'+(data?.error||error?.message||'サーバーエラー'));return false;}hasTermsConsent=true;termsPanel.hidden=true;setStatus('規約への同意を保存しました。ROYAL POKERをご利用いただけます。');await refresh(await client.auth.getSession().then(x=>x.data.session));return true;}catch(error){setStatus('同意の保存に失敗しました：'+(error?.message||String(error)));return false;}finally{button.disabled=false;button.textContent='規約に同意して利用開始';}};
   $('acceptTermsBtn').addEventListener('click',recordTermsConsent);
   const tableSelect=$('onlineTableSelect'), seatList=$('onlineSeatList'), lobbyStatus=$('onlineLobbyStatus'), adminTableSelect=$('adminTableSelect'), adminQuickRequestsList=$('adminQuickRequestsList');
-  const syncJoinButtonLabel=()=>{$('onlineJoinBtn').textContent=isAdminUser?'参加':((approvedJoinTableId&&tableSelect.value===approvedJoinTableId)||(seatedTableIdForUser&&tableSelect.value===seatedTableIdForUser)?'参加':'この席に参加申請');};
+  const syncJoinButtonLabel=()=>{$('onlineJoinBtn').textContent=isAdminUser?'参加':(seatedTableIdForUser&&tableSelect.value===seatedTableIdForUser?'テーブルへ戻る':(approvedJoinTableId&&tableSelect.value===approvedJoinTableId?'参加':'この席に参加申請'));};
   const syncAdminTableForm=()=>{const t=tablesCache.find(x=>x.id===adminTableSelect.value);if(!t)return;$('adminTurnSecondsSelect').value=String(t.turn_seconds??20);$('adminExtensionSecondsSelect').value=String(t.extension_seconds??20);$('smallBlindInput').value=String(t.small_blind??100);$('bigBlindInput').value=String(t.big_blind??200);$('rakePercentInput').value=(Number(t.rake_basis_points??500)/100).toString();$('adminTableSettingsStatus').textContent=t.name+'：'+(t.is_open?'オンライン':'オフライン')+' / ブラインド '+t.small_blind+' / '+t.big_blind+' / レーキ '+(Number(t.rake_basis_points??500)/100)+'% / 持ち時間 '+(Number(t.turn_seconds)===0?'無制限':t.turn_seconds+'秒')+' / 延長 '+(Number(t.extension_seconds)===-1?'無制限':t.extension_seconds+'秒');};
   const updateTableTimerLabels=(t)=>{if(!t)return;const blindLabel=Number(t.small_blind??100).toLocaleString()+' / '+Number(t.big_blind??200).toLocaleString();$('blindDisplay').textContent=blindLabel;$('rulesBlindDisplay').textContent=blindLabel;window.royalPokerSettings={smallBlind:Number(t.small_blind??100),bigBlind:Number(t.big_blind??200),rakeBasisPoints:Number(t.rake_basis_points??500)};turnDuration=Number(t.turn_seconds??20);extensionDuration=Number(t.extension_seconds??20);$('rulesTurnTime').textContent=turnDuration===0?'無制限':turnDuration+'秒';$('rulesExtensionTime').textContent=extensionDuration===-1?'無制限（そのターンの時間制限解除）':extensionDuration===0?'0秒（延長なし）':extensionDuration+'秒（最大5回）';$('timer').textContent=turnDuration===0?'∞':String(turnDuration);$('extendBtn').textContent=extensionDuration===-1?'無制限延長':extensionDuration===0?'延長なし':'+'+extensionDuration+'秒 延長';};
   const loadLobby=async()=>{
@@ -353,16 +353,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     btn.disabled=true;btn.textContent='処理中…';
     try{
       if(seatedTableIdForUser===selected.id){
-        const {data,error}=await client.functions.invoke('manage',{body:{action:'resume_seat',tableId:selected.id}});
-        if(error||data?.error)throw new Error(data?.error||error?.message||'着席情報の復元に失敗しました');
-        tableEntryRequested=true;
-        setScreen('table');
-        $('onlineReadyBtn').hidden=false;
-        $('onlineReadyBtn').disabled=false;
-        $('onlineReadyBtn').textContent='ハンドに参加する';
-        lobbyStatus.textContent='前回の着席情報を復元しました。保存残高 '+Number(data.seat?.stack||0).toLocaleString()+' chips';
-        await renderLiveHand();
-        await loadSeats();
+        // Existing seat: normal table entry. Chip recovery is handled only by the dedicated recovery panel.
+        const entered=await enterAndReady();
+        if(!entered)throw new Error(lobbyStatus.textContent||'テーブルへ戻れませんでした');
         return;
       }
       if(isAdminUser){
