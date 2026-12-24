@@ -46,7 +46,11 @@ Deno.serve(async (req) => {
   if (body.action === "admin_get_requests") {
     const { data, error } = await userClient.rpc("admin_get_requests");
     if (error) return reply({ error: error.message, code: error.code ?? null }, error.code === "42501" ? 403 : 500);
-    return reply(data);
+    const { data: recoveries, error: recoveryError } = await adminClient.from("chip_recovery_snapshots")
+      .select("id,user_id,table_id,seat_no,chips,requested_at,profiles(display_name),tables(name)")
+      .eq("status", "requested").order("requested_at", {ascending:true});
+    if (recoveryError) return reply({ error: recoveryError.message }, 500);
+    return reply({ ...data, recoveries: recoveries ?? [] });
   }
 
   if (body.action === "create_invitation") {
@@ -113,8 +117,74 @@ Deno.serve(async (req) => {
     return reply({ ok: true, seated: !!seat });
   }
 
+  if (body.action === "save_pause_snapshot") {
+    const { data: seat, error } = await adminClient.from("table_seats").select("table_id,seat_no,stack")
+      .eq("user_id", user.id).eq("table_id", body.tableId).maybeSingle();
+    if (error) return reply({ error: error.message }, 500);
+    if (!seat) return reply({ ok: true, saved: false, message: "現在の着席情報はありません。" });
+    const { data: activeHand } = await adminClient.from("hands").select("id").eq("table_id", seat.table_id)
+      .in("status", ["dealing","preflop","flop","turn","river","showdown"]).is("ended_at", null).limit(1).maybeSingle();
+    if (activeHand) return reply({ ok: true, saved: false, activeHand: true, message: "ハンド進行中のため、終了後に保存します。" });
+    const { data: existing } = await adminClient.from("chip_recovery_snapshots").select("id")
+      .eq("user_id", user.id).in("status", ["available","requested"]).order("captured_at", {ascending:false}).limit(1).maybeSingle();
+    if (existing) return reply({ ok: true, saved: true, snapshotId: existing.id, message: "前回の保存残高があります。" });
+    const { data: snapshot, error: saveError } = await adminClient.from("chip_recovery_snapshots")
+      .insert({ user_id: user.id, table_id: seat.table_id, seat_no: seat.seat_no, chips: seat.stack, status: "available" })
+      .select("id,chips,table_id,seat_no").single();
+    if (saveError) return reply({ error: saveError.message }, 500);
+    const { error: leaveError } = await adminClient.rpc("leave_table", { p_table_id: seat.table_id, p_user_id: user.id });
+    if (leaveError) {
+      await adminClient.from("chip_recovery_snapshots").delete().eq("id", snapshot.id);
+      return reply({ error: leaveError.message }, 409);
+    }
+    return reply({ ok: true, saved: true, snapshot, message: "離席時のチップ残高を保存しました。" });
+  }
+
+  if (body.action === "get_chip_recovery") {
+    const { data, error } = await adminClient.from("chip_recovery_snapshots").select("id,table_id,seat_no,chips,status,captured_at,tables(name)")
+      .eq("user_id", user.id).in("status", ["available","requested"]).order("captured_at", {ascending:false}).limit(1).maybeSingle();
+    if (error) return reply({ error: error.message }, 500);
+    return reply({ snapshot: data ?? null });
+  }
+
+  if (body.action === "request_chip_recovery") {
+    if (!body.snapshotId) return reply({ error: "snapshotId required" }, 400);
+    const { data, error } = await adminClient.from("chip_recovery_snapshots").update({ status: "requested", requested_at: new Date().toISOString() })
+      .eq("id", body.snapshotId).eq("user_id", user.id).eq("status", "available")
+      .select("id,chips,table_id,seat_no").maybeSingle();
+    if (error) return reply({ error: error.message }, 500);
+    if (!data) return reply({ error: "申請できる保存残高がありません。すでに申請済みか、処理済みです。" }, 409);
+    return reply({ ok: true, message: "保存チップの復帰申請を送信しました。" });
+  }
+
+  if (body.action === "decide_chip_recovery") {
+    if (!isAdmin) return reply({ error: "Admin only" }, 403);
+    if (!body.snapshotId || typeof body.accepted !== "boolean") return reply({ error: "snapshotId and accepted required" }, 400);
+    const { data: snapshot, error: snapshotError } = await adminClient.from("chip_recovery_snapshots").select("*")
+      .eq("id", body.snapshotId).eq("status", "requested").maybeSingle();
+    if (snapshotError) return reply({ error: snapshotError.message }, 500);
+    if (!snapshot) return reply({ error: "申請が見つからないか、処理済みです。" }, 404);
+    if (body.accepted) {
+      const { data: table } = await adminClient.from("tables").select("is_open,max_players").eq("id", snapshot.table_id).maybeSingle();
+      if (!table?.is_open) return reply({ error: "対象テーブルがオフラインです。先にオンラインにしてください。" }, 409);
+      const { data: existingSeat } = await adminClient.from("table_seats").select("user_id").eq("user_id", snapshot.user_id).maybeSingle();
+      if (existingSeat) return reply({ error: "このプレイヤーはすでに別のテーブルに着席しています。" }, 409);
+      const { data: occupied } = await adminClient.from("table_seats").select("user_id").eq("table_id", snapshot.table_id).eq("seat_no", snapshot.seat_no).maybeSingle();
+      if (occupied) return reply({ error: "保存時の席は現在使用中です。席を空けてから再度承認してください。" }, 409);
+      const { error: insertError } = await adminClient.from("table_seats").insert({
+        table_id: snapshot.table_id, user_id: snapshot.user_id, seat_no: snapshot.seat_no, stack: snapshot.chips
+      });
+      if (insertError) return reply({ error: insertError.message }, 409);
+    }
+    const { error: updateError } = await adminClient.from("chip_recovery_snapshots").update({
+      status: body.accepted ? "restored" : "rejected", decided_at: new Date().toISOString(), decided_by: user.id
+    }).eq("id", snapshot.id).eq("status", "requested");
+    if (updateError) return reply({ error: updateError.message }, 500);
+    return reply({ ok: true, message: body.accepted ? "保存チップを復元しました。" : "復帰申請を拒否しました。" });
+  }
+
   if (body.action === "cleanup_stale_seats") {
-    const cutoff = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const cutoff = new Date(Date.now() - 60 * 1000).toISOString();
     const { data: staleSeats, error } = await adminClient.from("table_seats").select("table_id,user_id").lt("last_seen_at", cutoff);
     if (error) return reply({ error: error.message }, 500);
     let removed = 0;
@@ -122,6 +192,17 @@ Deno.serve(async (req) => {
       const { data: activeHand } = await adminClient.from("hands").select("id").eq("table_id", seat.table_id)
         .in("status", ["dealing","preflop","flop","turn","river","showdown"]).is("ended_at", null).limit(1).maybeSingle();
       if (activeHand) continue;
+      const { data: currentSeat } = await adminClient.from("table_seats").select("seat_no,stack")
+        .eq("table_id", seat.table_id).eq("user_id", seat.user_id).maybeSingle();
+      if (!currentSeat) continue;
+      const { data: existing } = await adminClient.from("chip_recovery_snapshots").select("id")
+        .eq("user_id", seat.user_id).in("status", ["available","requested"]).limit(1).maybeSingle();
+      if (!existing) {
+        const { error: saveError } = await adminClient.from("chip_recovery_snapshots").insert({
+          user_id: seat.user_id, table_id: seat.table_id, seat_no: currentSeat.seat_no, chips: currentSeat.stack, status: "available"
+        });
+        if (saveError) continue;
+      }
       const { error: leaveError } = await adminClient.rpc("leave_table", { p_table_id: seat.table_id, p_user_id: seat.user_id });
       if (!leaveError) removed++;
     }
