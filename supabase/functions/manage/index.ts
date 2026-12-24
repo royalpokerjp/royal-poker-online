@@ -87,12 +87,11 @@ Deno.serve(async (req) => {
     const { data, error } = await adminClient.from("tables").update({ is_open: body.isOpen, max_entry_chips: maxEntry, max_rebuy_chips: maxRebuy, turn_seconds: turnSeconds, extension_seconds: extensionSeconds }).eq("id", body.tableId).select("id,name,is_open,max_entry_chips,max_rebuy_chips,turn_seconds,extension_seconds").single();
     if (error) return reply({ error: error.message }, 500);
     if (!body.isOpen) {
+      await adminClient.from("chip_recovery_snapshots").update({ status: "expired", decided_at: new Date().toISOString(), decided_by: user.id })
+        .eq("table_id", body.tableId).in("status", ["available","requested"]);
       const { data: seats } = await adminClient.from("table_seats").select("user_id").eq("table_id", body.tableId);
-      for (const seat of seats ?? []) {
-        const { data: activeHand } = await adminClient.from("hands").select("id").eq("table_id", body.tableId)
-          .in("status", ["dealing","preflop","flop","turn","river","showdown"]).is("ended_at", null).limit(1).maybeSingle();
-        if (!activeHand) await adminClient.rpc("leave_table", { p_table_id: body.tableId, p_user_id: seat.user_id });
-      }
+      for (const seat of seats ?? []) await adminClient.rpc("leave_table", { p_table_id: body.tableId, p_user_id: seat.user_id });
+      await adminClient.from("table_seats").delete().eq("table_id", body.tableId);
     }
     await adminClient.from("admin_audit_logs").insert({ admin_id: user.id, table_id: body.tableId, event_type: body.isOpen ? "table_opened" : "table_closed", details: { is_open: body.isOpen } });
     return reply({ ok: true, table: data });
@@ -111,7 +110,7 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === "heartbeat") {
-    const { data: seat, error } = await adminClient.from("table_seats").update({ last_seen_at: new Date().toISOString() })
+    const { data: seat, error } = await adminClient.from("table_seats").update({ last_seen_at: new Date().toISOString(), presence_status: "active" })
       .eq("user_id", user.id).eq("table_id", body.tableId).select("table_id").maybeSingle();
     if (error) return reply({ error: error.message }, 500);
     return reply({ ok: true, seated: !!seat });
@@ -120,7 +119,7 @@ Deno.serve(async (req) => {
   if (body.action === "resume_seat") {
     if (!body.tableId) return reply({ error: "tableId required" }, 400);
     const { data: seat, error } = await adminClient.from("table_seats")
-      .update({ last_seen_at: new Date().toISOString() })
+      .update({ last_seen_at: new Date().toISOString(), presence_status: "active" })
       .eq("user_id", user.id).eq("table_id", body.tableId)
       .select("table_id,seat_no,stack").maybeSingle();
     if (error) return reply({ error: error.message }, 500);
@@ -129,6 +128,8 @@ Deno.serve(async (req) => {
       .select("id,name,is_open").eq("id", seat.table_id).maybeSingle();
     if (tableError) return reply({ error: tableError.message }, 500);
     if (!table?.is_open) return reply({ error: "このテーブルは現在オフラインです。" }, 403);
+    await adminClient.from("chip_recovery_snapshots").update({ status: "restored", decided_at: new Date().toISOString(), decided_by: user.id })
+      .eq("user_id", user.id).eq("table_id", body.tableId).in("status", ["available","requested"]);
     return reply({ ok: true, seat, table });
   }
 
@@ -141,7 +142,7 @@ Deno.serve(async (req) => {
       .in("status", ["dealing","preflop","flop","turn","river","showdown"]).is("ended_at", null).limit(1).maybeSingle();
     if (activeHand) return reply({ ok: true, saved: false, activeHand: true, message: "ハンド進行中のため、終了後に保存します。" });
     const { data: existing } = await adminClient.from("chip_recovery_snapshots").select("id")
-      .eq("user_id", user.id).in("status", ["available","requested"]).order("captured_at", {ascending:false}).limit(1).maybeSingle();
+      .eq("user_id", user.id).eq("status", "available").order("captured_at", {ascending:false}).limit(1).maybeSingle();
     if (existing) return reply({ ok: true, saved: true, snapshotId: existing.id, message: "前回の保存残高があります。" });
     const { data: snapshot, error: saveError } = await adminClient.from("chip_recovery_snapshots")
       .insert({ user_id: user.id, table_id: seat.table_id, seat_no: seat.seat_no, chips: seat.stack, status: "available" })
@@ -199,29 +200,9 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === "cleanup_stale_seats") {
-    const cutoff = new Date(Date.now() - 60 * 1000).toISOString();
-    const { data: staleSeats, error } = await adminClient.from("table_seats").select("table_id,user_id").lt("last_seen_at", cutoff);
+    const { data, error } = await adminClient.rpc("cleanup_stale_table_seats");
     if (error) return reply({ error: error.message }, 500);
-    let removed = 0;
-    for (const seat of staleSeats ?? []) {
-      const { data: activeHand } = await adminClient.from("hands").select("id").eq("table_id", seat.table_id)
-        .in("status", ["dealing","preflop","flop","turn","river","showdown"]).is("ended_at", null).limit(1).maybeSingle();
-      if (activeHand) continue;
-      const { data: currentSeat } = await adminClient.from("table_seats").select("seat_no,stack")
-        .eq("table_id", seat.table_id).eq("user_id", seat.user_id).maybeSingle();
-      if (!currentSeat) continue;
-      const { data: existing } = await adminClient.from("chip_recovery_snapshots").select("id")
-        .eq("user_id", seat.user_id).in("status", ["available","requested"]).limit(1).maybeSingle();
-      if (!existing) {
-        const { error: saveError } = await adminClient.from("chip_recovery_snapshots").insert({
-          user_id: seat.user_id, table_id: seat.table_id, seat_no: currentSeat.seat_no, chips: currentSeat.stack, status: "available"
-        });
-        if (saveError) continue;
-      }
-      const { error: leaveError } = await adminClient.rpc("leave_table", { p_table_id: seat.table_id, p_user_id: seat.user_id });
-      if (!leaveError) removed++;
-    }
-    return reply({ ok: true, removed });
+    return reply({ ok: true, markedAway: Number(data ?? 0) });
   }
 
   if (body.action === "leave_table") {
