@@ -146,11 +146,11 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   $('acceptTermsBtn').addEventListener('click',recordTermsConsent);
   const tableSelect=$('onlineTableSelect'), seatList=$('onlineSeatList'), lobbyStatus=$('onlineLobbyStatus'), adminTableSelect=$('adminTableSelect'), adminQuickRequestsList=$('adminQuickRequestsList');
   const syncJoinButtonLabel=()=>{$('onlineJoinBtn').textContent=isAdminUser?'参加':((approvedJoinTableId&&tableSelect.value===approvedJoinTableId)||(seatedTableIdForUser&&tableSelect.value===seatedTableIdForUser)?'参加':'この席に参加申請');};
-  const syncAdminTableForm=()=>{const t=tablesCache.find(x=>x.id===adminTableSelect.value);if(!t)return;$('adminTurnSecondsSelect').value=String(t.turn_seconds??20);$('adminExtensionSecondsSelect').value=String(t.extension_seconds??20);$('adminTableSettingsStatus').textContent=t.name+'：'+(t.is_open?'オンライン':'オフライン')+' / 持ち時間 '+(Number(t.turn_seconds)===0?'無制限':t.turn_seconds+'秒')+' / 延長 '+(Number(t.extension_seconds)===-1?'無制限':t.extension_seconds+'秒');};
-  const updateTableTimerLabels=(t)=>{if(!t)return;turnDuration=Number(t.turn_seconds??20);extensionDuration=Number(t.extension_seconds??20);$('rulesTurnTime').textContent=turnDuration===0?'無制限':turnDuration+'秒';$('rulesExtensionTime').textContent=extensionDuration===-1?'無制限（そのターンの時間制限解除）':extensionDuration===0?'0秒（延長なし）':extensionDuration+'秒（最大5回）';$('timer').textContent=turnDuration===0?'∞':String(turnDuration);$('extendBtn').textContent=extensionDuration===-1?'無制限延長':extensionDuration===0?'延長なし':'+'+extensionDuration+'秒 延長';};
+  const syncAdminTableForm=()=>{const t=tablesCache.find(x=>x.id===adminTableSelect.value);if(!t)return;$('adminTurnSecondsSelect').value=String(t.turn_seconds??20);$('adminExtensionSecondsSelect').value=String(t.extension_seconds??20);$('smallBlindInput').value=String(t.small_blind??100);$('bigBlindInput').value=String(t.big_blind??200);$('rakePercentInput').value=(Number(t.rake_basis_points??500)/100).toString();$('adminTableSettingsStatus').textContent=t.name+'：'+(t.is_open?'オンライン':'オフライン')+' / ブラインド '+t.small_blind+' / '+t.big_blind+' / レーキ '+(Number(t.rake_basis_points??500)/100)+'% / 持ち時間 '+(Number(t.turn_seconds)===0?'無制限':t.turn_seconds+'秒')+' / 延長 '+(Number(t.extension_seconds)===-1?'無制限':t.extension_seconds+'秒');};
+  const updateTableTimerLabels=(t)=>{if(!t)return;const blindLabel=Number(t.small_blind??100).toLocaleString()+' / '+Number(t.big_blind??200).toLocaleString();$('blindDisplay').textContent=blindLabel;$('rulesBlindDisplay').textContent=blindLabel;window.royalPokerSettings={smallBlind:Number(t.small_blind??100),bigBlind:Number(t.big_blind??200),rakeBasisPoints:Number(t.rake_basis_points??500)};turnDuration=Number(t.turn_seconds??20);extensionDuration=Number(t.extension_seconds??20);$('rulesTurnTime').textContent=turnDuration===0?'無制限':turnDuration+'秒';$('rulesExtensionTime').textContent=extensionDuration===-1?'無制限（そのターンの時間制限解除）':extensionDuration===0?'0秒（延長なし）':extensionDuration+'秒（最大5回）';$('timer').textContent=turnDuration===0?'∞':String(turnDuration);$('extendBtn').textContent=extensionDuration===-1?'無制限延長':extensionDuration===0?'延長なし':'+'+extensionDuration+'秒 延長';};
   const loadLobby=async()=>{
     await client.functions.invoke('manage',{body:{action:'cleanup_stale_seats'}}).catch(()=>{});
-    const {data,error}=await client.from('tables').select('id,name,is_open,max_players,max_entry_chips,max_rebuy_chips,turn_seconds,extension_seconds,status').order('name');
+    const {data,error}=await client.from('tables').select('id,name,is_open,max_players,max_entry_chips,max_rebuy_chips,turn_seconds,extension_seconds,small_blind,big_blind,rake_basis_points,status').order('name');
     if(error){lobbyStatus.textContent='テーブル取得エラー：'+error.message;return;}
     tablesCache=data||[];
     const previous=tableSelect.value;tableSelect.replaceChildren();
@@ -194,6 +194,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(error||data?.error){panel.hidden=true;return;}
     currentRecoverySnapshot=data?.snapshot||null;
     panel.hidden=!currentRecoverySnapshot;
+    $('normalLobbyJoinControls').hidden=!!currentRecoverySnapshot;
     if(!currentRecoverySnapshot)return;
     const tableName=currentRecoverySnapshot.tables?.name||'前回のテーブル';
     $('chipRecoveryInfo').textContent=tableName+' / 保存残高 '+Number(currentRecoverySnapshot.chips).toLocaleString()+' chips';
@@ -206,15 +207,10 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const snapshot=currentRecoverySnapshot;
     const button=$('requestChipRecoveryBtn');button.disabled=true;$('chipRecoveryStatus').textContent='席を復帰しています…';
     const {data,error}=await client.functions.invoke('manage',{body:{action:'resume_seat',tableId:snapshot.table_id}});
-    if(error||data?.error){$('chipRecoveryStatus').textContent='復帰できません：'+(data?.error||error?.message);button.disabled=false;return;}
-    const target=tablesCache.find(t=>t.id===snapshot.table_id);
-    if(target?.is_open){
-      tableSelect.value=snapshot.table_id;seatedTableIdForUser=snapshot.table_id;tableEntryRequested=true;
-      await renderLiveHand();await loadSeats();setScreen('table');subscribeTable();
-    }else{
-      $('chipRecoveryStatus').textContent='このテーブルはオフラインです。復帰できません。';
-      button.disabled=false;
-    }
+    if(error||data?.error){$('chipRecoveryStatus').textContent='復帰できません：'+(data?.error||error?.message||'サーバーエラー');button.disabled=false;return;}
+    tableSelect.value=snapshot.table_id;seatedTableIdForUser=snapshot.table_id;tableEntryRequested=true;
+    $('chipRecoveryPanel').hidden=true;$('normalLobbyJoinControls').hidden=false;
+    await renderLiveHand();await loadSeats();setScreen('table');subscribeTable();
   });
   const renderLiveHand=async()=>{
     const id=tableSelect.value;if(!id)return;
@@ -313,7 +309,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
 
   tableSelect.addEventListener('change',()=>{updateTableTimerLabels(tablesCache.find(t=>t.id===tableSelect.value));loadSeats();subscribeTable();});
   adminTableSelect.addEventListener('change',syncAdminTableForm);
-  const saveTableOnlineState=async(isOpen)=>{const table=tablesCache.find(t=>t.id===adminTableSelect.value);if(!table){$('adminTableSettingsStatus').textContent='対象テーブルを選択してください。';return;}const turnSeconds=Number($('adminTurnSecondsSelect').value),extensionSeconds=Number($('adminExtensionSecondsSelect').value);const btn=isOpen?$('adminOpenTableBtn'):$('adminCloseTableBtn');btn.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'set_table_open',tableId:table.id,isOpen,turnSeconds,extensionSeconds,maxEntryChips:Number(table.max_entry_chips??50000),maxRebuyChips:Number(table.max_rebuy_chips??50000)}});btn.disabled=false;if(error||data?.error){$('adminTableSettingsStatus').textContent='保存できません：'+(data?.error||error?.message);return;}await loadLobby();$('adminTableSettingsStatus').textContent=table.name+'を'+(isOpen?'オンライン':'オフライン')+'にしました。持ち時間 '+(turnSeconds===0?'無制限':turnSeconds+'秒')+' / 延長 '+(extensionSeconds===-1?'無制限':extensionSeconds+'秒');};
+  const saveTableOnlineState=async(isOpen)=>{const table=tablesCache.find(t=>t.id===adminTableSelect.value);if(!table){$('adminTableSettingsStatus').textContent='対象テーブルを選択してください。';return;}const turnSeconds=Number($('adminTurnSecondsSelect').value),extensionSeconds=Number($('adminExtensionSecondsSelect').value),smallBlind=Number($('smallBlindInput').value),bigBlind=Number($('bigBlindInput').value),rakePercent=Number($('rakePercentInput').value);if(!Number.isSafeInteger(smallBlind)||!Number.isSafeInteger(bigBlind)||smallBlind<1||bigBlind<=smallBlind||!Number.isFinite(rakePercent)||rakePercent<0||rakePercent>10){$('adminTableSettingsStatus').textContent='ブラインドまたはレーキ率を確認してください。';return;}const btn=isOpen?$('adminOpenTableBtn'):$('adminCloseTableBtn');btn.disabled=true;const {data,error}=await client.functions.invoke('manage',{body:{action:'set_table_open',tableId:table.id,isOpen,turnSeconds,extensionSeconds,smallBlind,bigBlind,rakeBasisPoints:Math.round(rakePercent*100),maxEntryChips:Number(table.max_entry_chips??50000),maxRebuyChips:Number(table.max_rebuy_chips??50000)}});btn.disabled=false;if(error||data?.error){$('adminTableSettingsStatus').textContent='保存できません：'+(data?.error||error?.message);return;}await loadLobby();$('adminTableSettingsStatus').textContent=table.name+'：ブラインド '+smallBlind+' / '+bigBlind+' / レーキ '+rakePercent+'% / '+(isOpen?'オンライン':'オフライン')+'にしました。';};
   $('adminOpenTableBtn').addEventListener('click',()=>saveTableOnlineState(true));
   $('adminCloseTableBtn').addEventListener('click',()=>saveTableOnlineState(false));
   $('leaveTableBtn').addEventListener('click',async()=>{
@@ -545,18 +541,7 @@ const openRebuyDialog=async()=>{if(!currentUser||!tableSelect.value){toast('先�
 
 window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlayersDialog;window.showStackHistoryDialog=showStackHistoryDialog;window.openRebuyDialog=openRebuyDialog;
 
-  $('saveBlindBtn').addEventListener('click',async()=>{
-    if(!currentUser){$('blindStatus').textContent='管理者ログインが必要です。';return;}
-    const small=Number($('smallBlindInput').value),big=Number($('bigBlindInput').value),rakePercent=Number($('rakePercentInput').value);
-    if(!Number.isSafeInteger(small)||!Number.isSafeInteger(big)||small<1||big<=small){$('blindStatus').textContent='入力エラー：SBは1以上、BBはSBより大きい整数にしてください。';return;}
-    if(!Number.isFinite(rakePercent)||rakePercent<0||rakePercent>10){$('blindStatus').textContent='レーキ率は0〜10%で入力してください。';return;}
-    const rakeBasisPoints=Math.round(rakePercent*100);
-    $('saveBlindBtn').disabled=true;
-    const {error}=await client.functions.invoke('manage',{body:{action:'update_settings',smallBlind:small,bigBlind:big,rakeBasisPoints}});
-    $('saveBlindBtn').disabled=false;
-    if(error){$('blindStatus').textContent='保存できません：'+error.message;return;}
-    await loadSettings();toast('ブラインド設定を保存しました');
-  });
+  $('saveBlindBtn').addEventListener('click',()=>saveTableOnlineState(true));
   $('adminViewCardsBtn').addEventListener('click',async()=>{
     if(!currentUser){$('adminCardsStatus').textContent='管理者ログインが必要です。';return;}
     const button=$('adminViewCardsBtn');button.disabled=true;$('adminCardsStatus').textContent='サーバーから管理者専用カード情報を取得中…';$('adminCardsResult').replaceChildren();
