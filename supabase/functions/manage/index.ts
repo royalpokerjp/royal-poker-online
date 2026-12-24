@@ -263,15 +263,29 @@ Deno.serve(async (req) => {
       if (existingSeat.table_id === body.tableId) return reply({ ok: true, already_seated: true, seat_no: existingSeat.seat_no });
       return reply({ error: "別のテーブルに参加中です。先に退席してください。" }, 409);
     }
+    const { data: recovery, error: recoveryError } = await adminClient.from("chip_recovery_snapshots")
+      .select("id,chips,status").eq("user_id", user.id).eq("status", "available")
+      .order("captured_at", {ascending:false}).limit(1).maybeSingle();
+    if (recoveryError) return reply({ error: recoveryError.message }, 500);
+    const entryStack = recovery ? Number(recovery.chips) : amount;
     const { data: occupied, error: occupiedError } = await adminClient.from("table_seats")
       .select("user_id").eq("table_id", body.tableId).eq("seat_no", seatNo).maybeSingle();
     if (occupiedError) return reply({ error: occupiedError.message }, 500);
     if (occupied) return reply({ error: "その席はすでに使用されています。別の席を選択してください。" }, 409);
     const { data: seated, error: insertError } = await adminClient.from("table_seats")
-      .insert({ table_id: body.tableId, user_id: user.id, seat_no: seatNo, stack: amount })
+      .insert({ table_id: body.tableId, user_id: user.id, seat_no: seatNo, stack: entryStack })
       .select("table_id,user_id,seat_no,stack").single();
     if (insertError) return reply({ error: insertError.message }, 409);
-    return reply({ ok: true, seated, message: "管理者として直接参加しました。" });
+    if (recovery) {
+      const { error: recoveryUpdateError } = await adminClient.from("chip_recovery_snapshots")
+        .update({ status: "restored", decided_at: new Date().toISOString(), decided_by: user.id })
+        .eq("id", recovery.id).eq("status", "available");
+      if (recoveryUpdateError) {
+        await adminClient.from("table_seats").delete().eq("table_id", body.tableId).eq("user_id", user.id);
+        return reply({ error: recoveryUpdateError.message }, 500);
+      }
+    }
+    return reply({ ok: true, seated, recovered: !!recovery, message: recovery ? "保存していたチップ残高を復元して参加しました。" : "管理者として直接参加しました。" });
   }
 
   if (body.action === "request_join" || body.action === "request_rebuy") {
