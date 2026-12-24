@@ -519,15 +519,10 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     if(adminPeekVisible&&!adminPeekTimer)adminPeekTimer=setInterval(refreshAdminPeek,2000);
   });
   const loadSettings=async()=>{
-    const {data,error}=await client.from('game_settings').select('small_blind,big_blind,rake_basis_points').eq('id',true).maybeSingle();
-    if(error){$('blindStatus').textContent='設定取得エラー：'+error.message;return;}
-    if(!data)return;
-    window.royalPokerSettings={smallBlind:Number(data.small_blind),bigBlind:Number(data.big_blind),rakeBasisPoints:Number(data.rake_basis_points)};
-    $('smallBlindInput').value=data.small_blind;$('bigBlindInput').value=data.big_blind;
-    $('rakePercentInput').value=(Number(data.rake_basis_points)/100).toFixed(2).replace(/\.?0+$/,'');
-    const label=Number(data.small_blind).toLocaleString()+' / '+Number(data.big_blind).toLocaleString();
-    $('blindDisplay').textContent=label;$('rulesBlindDisplay').textContent=label;
-    $('blindStatus').textContent='サーバー保存済み：'+label+' / レーキ '+(Number(data.rake_basis_points)/100)+'%';
+    const selected=tablesCache.find(t=>t.id===tableSelect.value)||tablesCache[0];
+    if(!selected)return;
+    updateTableTimerLabels(selected);
+    $('blindStatus').textContent='テーブル別設定：'+selected.name+' / '+selected.small_blind+' / '+selected.big_blind+' / レーキ '+(Number(selected.rake_basis_points??500)/100)+'%';
   };
 const showGameDialog=(title,content)=>{
  let overlay=$('gameInfoOverlay');
