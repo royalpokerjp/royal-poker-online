@@ -74,6 +74,14 @@ Deno.serve(async (req) => {
     if (![-1,0,5,10,20,30].includes(extensionSeconds)) return reply({ error: "延長時間は0・5・10・20・30秒または無制限から選択してください。" }, 400);
     const { data, error } = await adminClient.from("tables").update({ is_open: body.isOpen, max_entry_chips: maxEntry, max_rebuy_chips: maxRebuy, turn_seconds: turnSeconds, extension_seconds: extensionSeconds }).eq("id", body.tableId).select("id,name,is_open,max_entry_chips,max_rebuy_chips,turn_seconds,extension_seconds").single();
     if (error) return reply({ error: error.message }, 500);
+    if (!body.isOpen) {
+      const { data: seats } = await adminClient.from("table_seats").select("user_id").eq("table_id", body.tableId);
+      for (const seat of seats ?? []) {
+        const { data: activeHand } = await adminClient.from("hands").select("id").eq("table_id", body.tableId)
+          .in("status", ["dealing","preflop","flop","turn","river","showdown"]).is("ended_at", null).limit(1).maybeSingle();
+        if (!activeHand) await adminClient.rpc("leave_table", { p_table_id: body.tableId, p_user_id: seat.user_id });
+      }
+    }
     await adminClient.from("admin_audit_logs").insert({ admin_id: user.id, table_id: body.tableId, event_type: body.isOpen ? "table_opened" : "table_closed", details: { is_open: body.isOpen } });
     return reply({ ok: true, table: data });
   }
@@ -88,6 +96,28 @@ Deno.serve(async (req) => {
     });
     if (error) return reply({ error: error.message }, 400);
     return reply({ ok: true, result: data, message: "無料チップを配布しました。次のハンド開始時に着席します。" });
+  }
+
+  if (body.action === "heartbeat") {
+    const { data: seat, error } = await adminClient.from("table_seats").update({ last_seen_at: new Date().toISOString() })
+      .eq("user_id", user.id).eq("table_id", body.tableId).select("table_id").maybeSingle();
+    if (error) return reply({ error: error.message }, 500);
+    return reply({ ok: true, seated: !!seat });
+  }
+
+  if (body.action === "cleanup_stale_seats") {
+    const cutoff = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const { data: staleSeats, error } = await adminClient.from("table_seats").select("table_id,user_id").lt("last_seen_at", cutoff);
+    if (error) return reply({ error: error.message }, 500);
+    let removed = 0;
+    for (const seat of staleSeats ?? []) {
+      const { data: activeHand } = await adminClient.from("hands").select("id").eq("table_id", seat.table_id)
+        .in("status", ["dealing","preflop","flop","turn","river","showdown"]).is("ended_at", null).limit(1).maybeSingle();
+      if (activeHand) continue;
+      const { error: leaveError } = await adminClient.rpc("leave_table", { p_table_id: seat.table_id, p_user_id: seat.user_id });
+      if (!leaveError) removed++;
+    }
+    return reply({ ok: true, removed });
   }
 
   if (body.action === "leave_table") {
