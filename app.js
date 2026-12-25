@@ -449,7 +449,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     seats.forEach(s=>{const p=document.createElement('p');p.className='micro';p.textContent='Seat '+s.seat_no+'：'+(s.profiles?.display_name||'Player')+' / '+Number(s.stack).toLocaleString()+' chips';seatList.appendChild(p);});
     if(!seats.length){const p=document.createElement('p');p.className='micro';p.textContent='まだ着席プレイヤーはいません。';seatList.appendChild(p);}
     lobbyStatus.textContent='リアルタイム同期中';
-    if(currentUser){const seated=seats.some(s=>s.user_id===currentUser.id);/* A funded mid-hand joiner is intentionally not seated until the next hand boundary, but must stay on the table screen while queued. */setScreen(tableEntryRequested&&(seated||readyForCurrentHand)?'table':'lobby');}
+    if(currentUser){const seated=seats.some(s=>s.user_id===currentUser.id);if(seated)seatedTableIdForUser=id;else if(seatedTableIdForUser===id)seatedTableIdForUser=null;/* A funded mid-hand joiner is intentionally not seated until the next hand boundary, but must stay on the table screen while queued. */setScreen(tableEntryRequested&&(seated||readyForCurrentHand)?'table':'lobby');}
     await renderLiveHand();
   };
   let loadSeatsPromise=null;
@@ -504,7 +504,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     tableEntryRequested=true;lobbyStatus.textContent='参加資格と席を確認しています…';
     const {data,error}=await client.functions.invoke('manage',{body:{action:'player_ready',tableId}});
     if(error||data?.error){lobbyStatus.textContent='参加できません：'+(data?.error||error?.message||'サーバー応答がありません。');return false;}
-    readyForCurrentHand=true;
+    readyForCurrentHand=true;autoPlayEnabled=true;
     setScreen('table');
     $('onlineReadyBtn').hidden=true;$('onlineReadyBtn').disabled=false;
     if(data.queuedForNextHand){lobbyStatus.textContent=data.message||'次のハンドから参加します。';toast('次のハンドから参加します。現在のハンドには参加しません。');}
