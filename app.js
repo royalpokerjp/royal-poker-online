@@ -168,7 +168,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   window.addEventListener('error',event=>{if(status&&event.message)setStatus('画面エラー：'+event.message);});
 
   const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
-  let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, readyForCurrentHand=false, hasTermsConsent=false, isAdminUser=false, lastResultHandId=null;
+  let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, readyForCurrentHand=false, hasTermsConsent=false, isAdminUser=false, lastResultHandId=null, lastResultCheckAt=0;
   let currentSessionAccessToken=null, heartbeatTimer=null, lastCleanupAt=0;
   const TERMS_VERSION='2026-12-23-v1';
   let tableEntryRequested=false, approvedJoinTableId=null, seatedTableIdForUser=null;
@@ -277,7 +277,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     await renderLiveHand();await loadSeats();setScreen('table');subscribeTable();
   });
   const showLatestHandResult=async(tableId)=>{
-    if(!currentUser||!tableId)return;
+    if(!currentUser||!tableId||Date.now()-lastResultCheckAt<3500)return;
+    lastResultCheckAt=Date.now();
     const {data,error}=await client.functions.invoke('manage',{body:{action:'get_hand_result',tableId}});
     if(error||data?.error||!data?.result)return;
     if(data.result.handId===lastResultHandId)return;
@@ -289,6 +290,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     updateTableTimerLabels(tablesCache.find(t=>t.id===id));
     const {data:hand}=await client.from('hands').select('id,hand_no,status,community_cards,pot,actor_user_id,deadline_at')
       .eq('table_id',id).in('status',['dealing','preflop','flop','turn','river','showdown']).is('ended_at',null).order('started_at',{ascending:false}).limit(1).maybeSingle();
+    await showLatestHandResult(id);
     if(!hand){if(currentHand)readyForCurrentHand=false;currentHand=null;clearInterval(timerId);seconds=turnDuration===0?'∞':'—';updateTimer();setActions(false);$('handStatus').textContent='テーブル待機中';$('onlineReadyBtn').hidden=readyForCurrentHand;$('onlineReadyBtn').disabled=false;$('onlineReadyBtn').textContent='ハンドに参加する';$('community').replaceChildren(...Array.from({length:5},()=>makePlayingCard(null,false)));await showLatestHandResult(id);return;}
     currentHand=hand;readyForCurrentHand=false;
     $('onlineReadyBtn').hidden=true;
