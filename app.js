@@ -60,7 +60,7 @@ function showRoyalHandResult(result){
     const row=document.createElement('div');row.className='hand-result-player'+(player.result==='WIN'?' is-winner':'');
     const identity=document.createElement('div');identity.className='hand-result-identity';
     const name=document.createElement('strong');name.textContent=player.displayName||'Player';
-    const status=document.createElement('b');status.className='hand-result-status';status.textContent=player.folded?'FOLD':player.result;
+    const status=document.createElement('b');status.className='hand-result-status';status.textContent=player.result;
     identity.append(name,status);row.appendChild(identity);
     const cards=document.createElement('div');cards.className='hand-result-cards';
     if(player.folded){const hidden=document.createElement('span');hidden.className='hand-result-mucked';hidden.textContent='カード非公開';cards.appendChild(hidden);}
