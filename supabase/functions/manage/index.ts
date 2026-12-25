@@ -2,7 +2,7 @@
 // Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY as Edge Function secrets.
 // All actual game mutations must be server-authoritative; never trust client chip amounts.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { evaluateBestHand, buildSidePots, distributePotLayers, uncalledRefunds } from "./poker_engine.ts";
+import { evaluateBestHand, compareHands, buildSidePots, distributePotLayers, uncalledRefunds } from "./poker_engine.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -634,15 +634,33 @@ Deno.serve(async (req) => {
       .select("board_cards").eq("hand_id", hand.id).maybeSingle();
     if (secretError) return reply({ error: secretError.message }, 500);
     const players = (cardRows ?? []).map((row: any) => ({
+      userId: row.user_id,
       displayName: row.profiles?.display_name ?? "Player",
       cards: Array.isArray(row.hole_cards) ? row.hole_cards : []
     }));
+    const board = Array.isArray(secret?.board_cards) ? secret.board_cards : [];
+    let bestRank: any = null;
+    if (board.length === 5) {
+      for (const player of players) {
+        if (player.cards.length !== 2) continue;
+        try {
+          player.handRank = evaluateBestHand([...player.cards, ...board]);
+          player.handLabel = player.handRank.label;
+          if (!bestRank || compareHands(player.handRank, bestRank) > 0) bestRank = player.handRank;
+        } catch (_error) { player.handRank = null; }
+      }
+      for (const player of players) {
+        player.result = !player.handRank ? "判定中" : compareHands(player.handRank, bestRank) === 0 ? "WIN" : "LOSE";
+      }
+    } else {
+      for (const player of players) { player.result = "判定中"; player.handLabel = "カード待ち"; }
+    }
     return reply({
-      ok: true, hand: { id: hand.id, handNo: hand.hand_no, status: hand.status },
+      ok: true, hand: { id: hand.id, handNo: hand.hand_no, status: hand.status, pot: hand.pot },
       communityCards: Array.isArray(hand.community_cards) ? hand.community_cards : [],
-      futureCommunityCards: Array.isArray(secret?.board_cards) ? secret.board_cards : [],
+      futureCommunityCards: board,
       players,
-      message: "管理者専用の全カード・先読みを表示しています。閲覧記録は保存していません。"
+      message: "管理者専用の全カード・先読み・勝敗予測を表示しています。閲覧記録は保存していません。"
     });
   }
 
