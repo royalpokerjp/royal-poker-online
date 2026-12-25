@@ -370,9 +370,13 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
         badge.title=role.includes('/')?'ディーラーボタン／スモールブラインド':role==='BTN'?'ディーラーボタン':role==='SB'?'スモールブラインド':'ビッグブラインド';
         nameLine.appendChild(badge);
       }
-      const bet=document.createElement('span');bet.className='seat-bet-label';bet.textContent='BET '+Number(player.street_committed||0).toLocaleString();
+      const bet=document.createElement('span');bet.className='seat-bet-label'+(player.user_id===currentUser?.id?' seat-bet-own':' seat-bet-opponent');bet.textContent=Number(player.street_committed||0).toLocaleString();
       if(player.folded)bet.textContent+=' / FOLD';
-      seatEl.appendChild(bet);
+      const cards=seatEl.querySelector(player.user_id===currentUser?.id?'.hole':'.opponent-hole');
+      if(cards){
+        if(player.user_id===currentUser?.id)cards.before(bet);
+        else cards.after(bet);
+      }else seatEl.appendChild(bet);
     });
     // Show side pots only when unequal all-in contributions create multiple eligible layers.
     let sidePotBox=document.getElementById('sidePotBreakdown');
