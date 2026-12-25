@@ -252,8 +252,11 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       if($('tableSeats'))$('tableSeats').replaceChildren();
       return;
     }
-    const {data,error}=await client.from('table_seats').select('seat_no,user_id,stack,presence_status,profiles(display_name)').eq('table_id',id).order('seat_no');
+    const {data:seatRows,error}=await client.from('table_seats').select('seat_no,user_id,stack,presence_status,profiles(display_name)').eq('table_id',id).order('seat_no');
     if(error){lobbyStatus.textContent='着席状況取得エラー：'+error.message;return;}
+    // Defensive display dedupe: one account must never occupy multiple visual seats.
+    const seenUsers=new Set();
+    const seats=(seatRows||[]).filter(s=>{if(!s?.user_id||seenUsers.has(s.user_id))return false;seenUsers.add(s.user_id);return true;});
     const occupied=new Map(seats.map(s=>[Number(s.seat_no),s]));
     const mySeatNo=Number(seats.find(s=>s.user_id===currentUser?.id)?.seat_no||1);
     if($('playerCountDisplay'))$('playerCountDisplay').textContent='PLAYERS '+seats.length+' / 9';
