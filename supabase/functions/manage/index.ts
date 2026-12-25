@@ -633,16 +633,20 @@ Deno.serve(async (req) => {
     const { data: secret, error: secretError } = await adminClient.from("hand_server_secrets")
       .select("board_cards").eq("hand_id", hand.id).maybeSingle();
     if (secretError) return reply({ error: secretError.message }, 500);
+    const { data: playerStates, error: playerStatesError } = await adminClient.from("hand_player_state")
+      .select("user_id,folded").eq("hand_id", hand.id);
+    if (playerStatesError) return reply({ error: playerStatesError.message }, 500);
     const players = (cardRows ?? []).map((row: any) => ({
       userId: row.user_id,
       displayName: row.profiles?.display_name ?? "Player",
-      cards: Array.isArray(row.hole_cards) ? row.hole_cards : []
+      cards: Array.isArray(row.hole_cards) ? row.hole_cards : [],
+      folded: !!(playerStates ?? []).find((state: any) => state.user_id === row.user_id)?.folded
     }));
     const board = Array.isArray(secret?.board_cards) ? secret.board_cards : [];
     let bestRank: any = null;
     if (board.length === 5) {
       for (const player of players) {
-        if (player.cards.length !== 2) continue;
+        if (player.folded || player.cards.length !== 2) continue;
         try {
           player.handRank = evaluateBestHand([...player.cards, ...board]);
           player.handLabel = player.handRank.label;
@@ -650,7 +654,7 @@ Deno.serve(async (req) => {
         } catch (_error) { player.handRank = null; }
       }
       for (const player of players) {
-        player.result = !player.handRank ? "判定中" : compareHands(player.handRank, bestRank) === 0 ? "WIN" : "LOSE";
+        player.result = player.folded ? "LOSE" : !player.handRank ? "判定中" : compareHands(player.handRank, bestRank) === 0 ? "WIN" : "LOSE";
       }
     } else {
       for (const player of players) { player.result = "判定中"; player.handLabel = "カード待ち"; }
