@@ -14,14 +14,7 @@ if($('raiseRange'))$('raiseRange').addEventListener('input',e=>$('raiseValue').t
 if($('confirmRaise'))$('confirmRaise').addEventListener('click',()=>submitServerAction('raise',Number($('raiseRange').value)));
 document.querySelectorAll('[data-raise-mult]').forEach(b=>b.addEventListener('click',()=>{const base=Number($('callAmount')?.textContent||200);const v=Math.max(400,Math.ceil(base*Number(b.dataset.raiseMult)/100)*100);$('raiseRange').value=String(v);$('raiseValue').textContent=v.toLocaleString();}));
 if($('allinBtn'))$('allinBtn').addEventListener('click',()=>submitServerAction('all_in'));
-document.querySelectorAll('[data-game-tab]').forEach(b=>b.addEventListener('click',()=>{
- const tab=b.dataset.gameTab;
- if(tab==='menu'){const p=$('tableMenuPanel');p.hidden=!p.hidden;$('topMenu').setAttribute('aria-expanded',String(!p.hidden));}
- else if(tab==='rebuy'){window.openRebuyDialog?.();}
- else if(tab==='players'){window.showPlayersDialog?.();}
- else if(tab==='info'){window.showTableInfoDialog?.();}
- else if(tab==='history'){window.showStackHistoryDialog?.();}
-}));
+/* Bottom navigation is handled once, by delegation after all panel functions are registered. */
 
 $('accountQuickPanel')?.addEventListener('click',event=>{if(event.target.id==='accountQuickPanel')event.currentTarget.hidden=true;});
 $('accountQuickPanel')?.querySelector('.account-quick-close')?.addEventListener('click',()=>{$('accountQuickPanel').hidden=true;});
@@ -325,7 +318,6 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     tableEntryRequested=false;setScreen('lobby');$('tableMenuPanel').hidden=true;$('tableMenuBtn').setAttribute('aria-expanded','false');
     await loadSeats();
   });
-  $('rebuyBtn').addEventListener('click',openRebuyDialog);
 
   const enterAndReady=async()=>{
     const tableId=tableSelect.value;
@@ -529,6 +521,34 @@ const showStackHistoryDialog=async()=>{const box=document.createElement('div');b
 const openRebuyDialog=async()=>{if(!currentUser||!tableSelect.value){toast('先にテーブルへ参加してください');return;}const {data:seat,error}=await client.from('table_seats').select('stack').eq('table_id',tableSelect.value).eq('user_id',currentUser.id).maybeSingle();if(error||!seat){toast('現在のスタックを確認できません');return;}const stack=Number(seat.stack||0);if(stack>=10000){showGameDialog('リバイできません','リバイ申請はスタックが10,000未満の場合のみ可能です。現在のスタックが10,000以上のため、10,000以下になってから申請してください。');return;}const box=document.createElement('div');box.className='rebuy-dialog-content';const info=document.createElement('p');info.textContent='現在のスタック：'+stack.toLocaleString()+' chips';box.appendChild(info);const label=document.createElement('label');label.textContent='リバイ金額';const select=document.createElement('select');select.className='rebuy-dialog-select';[...$('rebuyAmount').options].forEach(opt=>{const o=document.createElement('option');o.value=opt.value;o.textContent=Number(opt.value).toLocaleString()+' chips';select.appendChild(o);});label.appendChild(select);box.appendChild(label);const status=document.createElement('p');status.className='micro';status.setAttribute('role','status');box.appendChild(status);const actions=document.createElement('div');actions.className='rebuy-dialog-actions';const cancel=document.createElement('button');cancel.type='button';cancel.className='outline-btn';cancel.textContent='キャンセル';const send=document.createElement('button');send.type='button';send.className='gold-btn';send.textContent='この金額で申請';actions.append(cancel,send);box.appendChild(actions);const {overlay}=showGameDialog('リバイ申請',box);cancel.addEventListener('click',()=>overlay.hidden=true);send.addEventListener('click',async()=>{const amount=Number(select.value);send.disabled=true;status.textContent='申請を送信しています…';const {data,error}=await client.functions.invoke('manage',{body:{action:'request_rebuy',tableId:tableSelect.value,amount}});send.disabled=false;if(error||data?.error){status.textContent='申請できません：'+(data?.error||error?.message);return;}status.textContent='リバイ申請を送信しました。管理者の承認をお待ちください。';$('requestMessage').textContent=status.textContent;if(isAdminUser)await loadAdminRequests();});};
 
 window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlayersDialog;window.showStackHistoryDialog=showStackHistoryDialog;window.openRebuyDialog=openRebuyDialog;
+
+/* iOS-safe delegated navigation: bind after panel actions exist and surface failures. */
+const gameBottomNav=$('gameBottomNav');
+if(gameBottomNav&&!gameBottomNav.dataset.actionsBound){
+  gameBottomNav.dataset.actionsBound='true';
+  gameBottomNav.addEventListener('click',async(event)=>{
+    const button=event.target.closest('button[data-game-tab]');
+    if(!button||!gameBottomNav.contains(button))return;
+    event.preventDefault();
+    const tab=button.dataset.gameTab;
+    try{
+      if(tab==='info')await window.showTableInfoDialog();
+      else if(tab==='players')window.showPlayersDialog();
+      else if(tab==='rebuy')await window.openRebuyDialog();
+      else if(tab==='history')await window.showStackHistoryDialog();
+      else if(tab==='menu'){
+        const panel=$('tableMenuPanel');
+        if(!panel)throw new Error('メニューパネルが見つかりません。');
+        panel.hidden=!panel.hidden;
+        $('tableMenuBtn')?.setAttribute('aria-expanded',String(!panel.hidden));
+        $('topMenu')?.setAttribute('aria-expanded',String(!panel.hidden));
+      }
+    }catch(error){
+      console.error('Bottom navigation action failed:',tab,error);
+      toast('操作できません：'+(error?.message||String(error)));
+    }
+  });
+}
 
   $('saveBlindBtn').addEventListener('click',()=>saveTableOnlineState(true));
   $('adminViewCardsBtn').addEventListener('click',async()=>{
