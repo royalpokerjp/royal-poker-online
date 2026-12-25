@@ -487,6 +487,32 @@ Deno.serve(async (req) => {
     return reply({ ok:true, result:data });
   }
 
+  if (body.action === "get_hand_positions") {
+    if (!body.handId) return reply({ error: "handId required" }, 400);
+    const { data: hand, error: handError } = await adminClient.from("hands")
+      .select("id,table_id,status,actor_user_id").eq("id", body.handId).maybeSingle();
+    if (handError || !hand) return reply({ error: handError?.message || "Hand not found" }, 404);
+    if (!isAdmin) {
+      const { data: participant, error: participantError } = await adminClient.from("hand_player_state")
+        .select("user_id").eq("hand_id", body.handId).eq("user_id", user.id).maybeSingle();
+      if (participantError) return reply({ error: participantError.message }, 500);
+      if (!participant) return reply({ error: "このハンドの参加者のみ確認できます。" }, 403);
+    }
+    const [{ data: betting, error: bettingError }, { data: states, error: statesError }] = await Promise.all([
+      adminClient.from("hand_betting_state").select("dealer_seat,small_blind,big_blind,actor_user_id").eq("hand_id", body.handId).maybeSingle(),
+      adminClient.from("hand_player_state").select("seat_no").eq("hand_id", body.handId).order("seat_no")
+    ]);
+    if (bettingError || statesError) return reply({ error: bettingError?.message || statesError?.message }, 500);
+    const seatNumbers = (states ?? []).map((row: any) => Number(row.seat_no)).filter((n: number) => Number.isInteger(n)).sort((a: number,b: number) => a-b);
+    const dealerSeat = Number(betting?.dealer_seat);
+    const nextSeat = (from: number) => seatNumbers.filter((n: number) => n !== from)
+      .sort((a: number,b: number) => ((a-from+9)%9)-((b-from+9)%9))[0] ?? null;
+    let smallBlindSeat: number | null = null, bigBlindSeat: number | null = null;
+    if (seatNumbers.length === 2) { smallBlindSeat = dealerSeat; bigBlindSeat = nextSeat(dealerSeat); }
+    else if (seatNumbers.length >= 3) { smallBlindSeat = nextSeat(dealerSeat); bigBlindSeat = smallBlindSeat == null ? null : nextSeat(smallBlindSeat); }
+    return reply({ ok: true, seatNumbers, dealerSeat, smallBlindSeat, bigBlindSeat, actorUserId: betting?.actor_user_id ?? hand.actor_user_id ?? null });
+  }
+
   if (body.action === "submit_action") {
     if (!body.handId || !["fold","check","call","bet","raise","all_in"].includes(body.pokerAction ?? "")) {
       return reply({ error: "handId and a valid pokerAction are required" }, 400);
