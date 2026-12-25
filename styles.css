@@ -1631,3 +1631,33 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
     left:4.48vw!important;
   }
 }
+
+
+/* Match the smaller admin-table reference proportions on every player account. */
+@media (max-width:600px) {
+  body[data-screen="table"] .poker-table #community > .card {
+    width:13.3vw!important; min-width:13.3vw!important; max-width:13.3vw!important;
+    height:18vw!important; min-height:18vw!important; max-height:18vw!important;
+    font-size:5.8vw!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole > .card {
+    width:7.5vw!important; min-width:7.5vw!important; max-width:7.5vw!important;
+    height:11.2vw!important; min-height:11.2vw!important; max-height:11.2vw!important;
+    font-size:3.3vw!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards,
+  body[data-screen="table"] #yourCards {
+    width:24.3vw!important; height:21.5vw!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards > .card,
+  body[data-screen="table"] #yourCards > .card {
+    width:14.5vw!important; min-width:14.5vw!important; max-width:14.5vw!important;
+    height:21.5vw!important; min-height:21.5vw!important; max-height:21.5vw!important;
+    font-size:6.4vw!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards > .card:last-child,
+  body[data-screen="table"] #yourCards > .card:last-child { left:9.4vw!important; }
+  body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole > .card:last-child {
+    left:4vw!important;
+  }
+}
