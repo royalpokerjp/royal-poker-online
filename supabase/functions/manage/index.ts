@@ -333,6 +333,22 @@ Deno.serve(async (req) => {
     if (!seat) return reply({ error: "このテーブルに着席しているプレイヤーのみ申請できます。" }, 403);
     const { data: pending } = await adminClient.from("rebuy_requests").select("id").eq("table_id", body.tableId).eq("user_id", user.id).eq("status", "pending").maybeSingle();
     if (pending) return reply({ error: "承認待ちのリバイ申請があります。" }, 409);
+    if (isAdmin) {
+      // Admins are trusted operators: do not create a pending approval for their own rebuy.
+      // Reuse the same atomic approval RPC so player and admin stacks follow identical rules.
+      const { data: request, error: insertError } = await adminClient.from("rebuy_requests")
+        .insert({ user_id: user.id, table_id: body.tableId, amount: rebuyAmount })
+        .select("id").single();
+      if (insertError) return reply({ error: insertError.message }, 500);
+      const { data: result, error: approveError } = await adminClient.rpc("admin_decide_rebuy", {
+        p_request_id: request.id, p_accepted: true, p_admin_id: user.id, p_approved_amount: rebuyAmount
+      });
+      if (approveError) {
+        await adminClient.from("rebuy_requests").delete().eq("id", request.id).eq("status", "pending");
+        return reply({ error: approveError.message }, 400);
+      }
+      return reply({ ok: true, admin_direct: true, result, message: "管理者リバイを反映しました。" });
+    }
     const { data, error } = await adminClient.from("rebuy_requests").insert({ user_id: user.id, table_id: body.tableId, amount: rebuyAmount }).select().single();
     if (error) return reply({ error: error.message }, 500);
     await adminClient.from("admin_audit_logs").insert({ admin_id: user.id, event_type: "rebuy_requested", target_user_id: user.id, table_id: body.tableId, details: { request_id: data.id, amount: rebuyAmount, table_limit: rebuyCap } });
