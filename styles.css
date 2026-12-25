@@ -1707,3 +1707,23 @@ body[data-screen="table"] .card.playing-card.red{color:#b32632}
 .gm-result-badge{grid-column:2;grid-row:1/4;align-self:center;padding:5px 10px;border:1px solid #8e7440;border-radius:5px;color:#c9b16e;background:#211a0e;font-size:12px;letter-spacing:.08em}
 .gm-player-result.gm-win{border-color:#d7b65d;background:linear-gradient(100deg,#30240f,#0b0a08)}
 .gm-player-result.gm-win .gm-result-badge{background:#b18b3e;color:#090806;border-color:#e5c875}
+
+/* Lower the YOU nameplate to the lower edge of the hero cards, just above the action area. */
+@media (max-width:600px) {
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) .seat-name {
+    position:relative!important;
+    transform:translateY(10cqw)!important;
+    z-index:16!important;
+  }
+  .seat-position-badge {
+    display:inline-flex!important;align-items:center;justify-content:center;
+    min-width:25px;height:17px;padding:0 5px;margin-bottom:3px;
+    border:1px solid #d6b65e;border-radius:5px;
+    background:linear-gradient(135deg,#3a2b11,#120f09);
+    color:#f6df9b;font-size:9px;font-weight:800;letter-spacing:.04em;
+    line-height:1;box-shadow:0 1px 5px #0009;z-index:18;
+  }
+  .seat-position-sb{border-color:#9b9b9b;color:#eee}
+  .seat-position-bb{border-color:#d5a44a;color:#ffe0a0}
+  .seat-position-btn{border-color:#e0c66e;color:#fff0b9}
+}
