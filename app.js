@@ -608,7 +608,6 @@ if(gameBottomNav){
   });
 }
 
-  $('saveBlindBtn').addEventListener('click',()=>saveTableOnlineState(true));
   $('adminViewCardsBtn').addEventListener('click',async()=>{
     if(!currentUser){$('adminCardsStatus').textContent='管理者ログインが必要です。';return;}
     const button=$('adminViewCardsBtn');button.disabled=true;$('adminCardsStatus').textContent='サーバーから管理者専用カード情報を取得中…';$('adminCardsResult').replaceChildren();
