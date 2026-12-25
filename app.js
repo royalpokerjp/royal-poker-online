@@ -8,39 +8,49 @@ function makePlayingCard(card,faceUp=true){
   const rank=match[1],suit=match[2],red=suit==='♥'||suit==='♦';
   el.className='card playing-card'+(red?' red':'');
   el.setAttribute('aria-label',rank+suit);
-  const corner=(position)=>{
-    const node=document.createElement('span');node.className='card-corner '+position;
-    const value=document.createElement('b');value.textContent=rank;
-    const symbol=document.createElement('i');symbol.textContent=suit;
-    node.append(value,symbol);return node;
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 100 140');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true');
+  const ink=red?'#b32632':'#171717';
+  const corner=(x,y,rotate=false)=>{
+    const g=document.createElementNS('http://www.w3.org/2000/svg','g');
+    if(rotate)g.setAttribute('transform','translate(100 140) rotate(180)');
+    const r=document.createElementNS('http://www.w3.org/2000/svg','text');
+    r.setAttribute('x',String(x));r.setAttribute('y',String(y));r.setAttribute('text-anchor','middle');r.setAttribute('font-family','Georgia,serif');r.setAttribute('font-size','25');r.setAttribute('font-weight','700');r.setAttribute('fill',ink);r.textContent=rank;
+    const s=document.createElementNS('http://www.w3.org/2000/svg','text');
+    s.setAttribute('x',String(x));s.setAttribute('y',String(y+18));s.setAttribute('text-anchor','middle');s.setAttribute('font-size','18');s.setAttribute('fill',ink);s.textContent=suit;
+    g.append(r,s);svg.appendChild(g);
   };
-  el.appendChild(corner('top'));
-  const art=document.createElement('span');art.className='card-art';
-  if(['J','Q','K'].includes(rank)){
-    art.classList.add('face-art');
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-    svg.setAttribute('viewBox','0 0 100 140');svg.setAttribute('aria-hidden','true');
-    svg.innerHTML='<rect x="4" y="4" width="92" height="132" rx="8" fill="#f5ecd7" stroke="#b28a42" stroke-width="3"/><path d="M50 8V132" stroke="#c6a65b" stroke-width="2"/><g fill="none" stroke="#b28a42" stroke-width="2"><path d="M13 27L23 13 33 27 43 13 50 27M87 113L77 127 67 113 57 127 50 113"/></g><g><path d="M18 51L24 29 31 44 39 24 46 46 50 39 50 59 18 59Z" fill="#c8a65a" stroke="#17130e" stroke-width="2"/><circle cx="34" cy="70" r="13" fill="#e7bd91" stroke="#17130e" stroke-width="2"/><path d="M20 65Q34 45 48 65L45 57 34 52 23 57Z" fill="#202020"/><path d="M13 111Q14 88 34 86Q54 88 55 111L50 122H18Z" fill="#26334a" stroke="#17130e" stroke-width="2"/><path d="M18 95L50 115M50 95L18 115" stroke="#c8a65a" stroke-width="3"/></g><g transform="translate(100 140) rotate(180)"><path d="M18 51L24 29 31 44 39 24 46 46 50 39 50 59 18 59Z" fill="#c8a65a" stroke="#17130e" stroke-width="2"/><circle cx="34" cy="70" r="13" fill="#e7bd91" stroke="#17130e" stroke-width="2"/><path d="M20 65Q34 45 48 65L45 57 34 52 23 57Z" fill="#202020"/><path d="M13 111Q14 88 34 86Q54 88 55 111L50 122H18Z" fill="#26334a" stroke="#17130e" stroke-width="2"/><path d="M18 95L50 115M50 95L18 115" stroke="#c8a65a" stroke-width="3"/></g><text x="50" y="77" text-anchor="middle" font-size="18" font-weight="700" fill="#17130e">♛</text>';
-    art.appendChild(svg);
+  corner(17,25);corner(17,25,true);
+  const addSuit=(x,y,size=15)=>{
+    const p=document.createElementNS('http://www.w3.org/2000/svg','text');
+    p.setAttribute('x',String(x));p.setAttribute('y',String(y));p.setAttribute('text-anchor','middle');p.setAttribute('dominant-baseline','middle');p.setAttribute('font-family','Georgia,serif');p.setAttribute('font-size',String(size));p.setAttribute('fill',ink);p.textContent=suit;svg.appendChild(p);
+  };
+  if(rank==='A'){
+    addSuit(50,72,48);
+  }else if(['J','Q','K'].includes(rank)){
+    const frame=document.createElementNS('http://www.w3.org/2000/svg','rect');
+    frame.setAttribute('x','27');frame.setAttribute('y','25');frame.setAttribute('width','46');frame.setAttribute('height','90');frame.setAttribute('rx','5');frame.setAttribute('fill','#f1e4c8');frame.setAttribute('stroke','#b28a42');frame.setAttribute('stroke-width','2');svg.appendChild(frame);
+    const head=document.createElementNS('http://www.w3.org/2000/svg','circle');head.setAttribute('cx','50');head.setAttribute('cy','53');head.setAttribute('r','12');head.setAttribute('fill','#e8c39a');head.setAttribute('stroke','#6b4c2b');head.setAttribute('stroke-width','2');svg.appendChild(head);
+    const body=document.createElementNS('http://www.w3.org/2000/svg','path');body.setAttribute('d','M31 104 Q32 70 50 70 Q68 70 69 104 Z');body.setAttribute('fill',rank==='Q'?'#7e2532':rank==='K'?'#263d62':'#426044');body.setAttribute('stroke','#b28a42');body.setAttribute('stroke-width','3');svg.appendChild(body);
+    const crown=document.createElementNS('http://www.w3.org/2000/svg','path');crown.setAttribute('d','M37 39 L33 27 L44 34 L50 23 L56 34 L67 27 L63 39 Z');crown.setAttribute('fill','#c7a04e');crown.setAttribute('stroke','#72501e');crown.setAttribute('stroke-width','1.5');svg.appendChild(crown);
+    const center=document.createElementNS('http://www.w3.org/2000/svg','text');center.setAttribute('x','50');center.setAttribute('y','112');center.setAttribute('text-anchor','middle');center.setAttribute('font-size','13');center.setAttribute('font-weight','700');center.setAttribute('fill','#f5e6c7');center.textContent=suit;svg.appendChild(center);
   }else{
-    art.classList.add('pip-art');
-    const pip=document.createElement('span');pip.className='pip-symbol'+(rank==='A'?' ace':'');pip.textContent=suit;art.appendChild(pip);
-    if(rank!=='A'){
-      const layouts={
-        '2':[[2,1],[2,5]],'3':[[2,1],[2,3],[2,5]],
-        '4':[[1,1],[3,1],[1,5],[3,5]],'5':[[1,1],[3,1],[2,3],[1,5],[3,5]],
-        '6':[[1,1],[3,1],[1,3],[3,3],[1,5],[3,5]],
-        '7':[[1,1],[3,1],[2,2],[1,3],[3,3],[1,5],[3,5]],
-        '8':[[1,1],[3,1],[2,2],[1,3],[3,3],[2,4],[1,5],[3,5]],
-        '9':[[1,1],[3,1],[1,2],[3,2],[2,3],[1,4],[3,4],[1,5],[3,5]],
-        '10':[[1,1],[3,1],[2,2],[1,3],[3,3],[2,3],[1,4],[3,4],[1,5],[3,5]]
-      };
-      const grid=document.createElement('span');grid.className='card-pips';
-      for(const [col,row] of layouts[rank]||[]){const p=document.createElement('i');p.textContent=suit;p.style.gridColumn=String(col);p.style.gridRow=String(row);grid.appendChild(p);}
-      art.appendChild(grid);
-    }
+    const layouts={
+      '2':[[50,43],[50,97]],
+      '3':[[50,35],[50,70],[50,105]],
+      '4':[[35,38],[65,38],[35,102],[65,102]],
+      '5':[[35,35],[65,35],[50,70],[35,105],[65,105]],
+      '6':[[35,30],[65,30],[35,70],[65,70],[35,110],[65,110]],
+      '7':[[35,27],[65,27],[50,48],[35,70],[65,70],[35,113],[65,113]],
+      '8':[[35,25],[65,25],[50,46],[35,65],[65,65],[50,94],[35,115],[65,115]],
+      '9':[[35,25],[65,25],[35,48],[65,48],[50,70],[35,92],[65,92],[35,115],[65,115]],
+      '10':[[35,22],[65,22],[35,45],[65,45],[50,58],[50,82],[35,95],[65,95],[35,118],[65,118]]
+    };
+    (layouts[rank]||[]).forEach(([x,y])=>addSuit(x,y,rank==='10'?13:16));
   }
-  el.append(art,corner('bottom'));return el;
+  const ns='http://www.w3.org/2000/svg';
+  const wrapper=document.createElement('span');wrapper.className='playing-card-art';wrapper.appendChild(svg);el.appendChild(wrapper);
+  return el;
 }
 function showRoyalHandResult(result){
   let overlay=document.getElementById('handResultOverlay');
@@ -587,9 +597,16 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const line=(label,cards)=>{const p=document.createElement('p');p.className='micro';p.textContent=label+'：'+(Array.isArray(cards)&&cards.length?cards.join('　'):'なし');$('adminQuickCards').appendChild(p);};
     $('adminQuickStatus').textContent='GM ON — 自動更新中（2秒間隔）';
     line('ハンド情報','HAND #'+data.hand.handNo+' / '+data.hand.status+' / POT '+Number(data.hand.pot||0).toLocaleString());
-    line('公開済みコミュニティ',data.communityCards);
-    line('コミュニティカード先読み',data.futureCommunityCards);
-    (data.players||[]).forEach((p,i)=>line(p.displayName||('Player '+(i+1)),p.cards));
+    line('コミュニティカード',data.communityCards);
+    line('先読みコミュニティ',data.futureCommunityCards);
+    (data.players||[]).forEach((p,i)=>{
+      const row=document.createElement('div');row.className='gm-player-result'+(p.result==='WIN'?' gm-win':'');
+      const name=document.createElement('strong');name.textContent=p.displayName||('Player '+(i+1));
+      const cards=document.createElement('span');cards.textContent=(p.cards||[]).join('　')||'カードなし';
+      const result=document.createElement('b');result.className='gm-result-badge';result.textContent=p.result||'判定中';
+      const hand=document.createElement('small');hand.textContent=p.handLabel||'';
+      row.append(name,cards,result,hand);$('adminQuickCards').appendChild(row);
+    });
     $('adminQuickCards').hidden=false;
   };
   $('adminPeekToggleBtn').addEventListener('click',async()=>{
