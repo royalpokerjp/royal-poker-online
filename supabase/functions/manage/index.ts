@@ -574,6 +574,48 @@ Deno.serve(async (req) => {
     return reply({ ok:true, handId:hand.id, payouts, settlement, rake: Number(hand.pot||0)-Object.values(payouts).reduce((a,b)=>a+b,0), board });
   }
 
+  if (body.action === "get_hand_result") {
+    if (!body.tableId) return reply({ error: "tableId required" }, 400);
+    const cutoff = new Date(Date.now() - 120000).toISOString();
+    const { data: hand, error: handError } = await adminClient.from("hands")
+      .select("id,table_id,hand_no,status,pot,community_cards,ended_at")
+      .eq("table_id", body.tableId).eq("status", "complete").gte("ended_at", cutoff)
+      .order("ended_at", { ascending: false }).limit(1).maybeSingle();
+    if (handError) return reply({ error: handError.message }, 500);
+    if (!hand) return reply({ ok: true, result: null });
+    const { data: states, error: stateError } = await adminClient.from("hand_player_state")
+      .select("user_id,seat_no,folded").eq("hand_id", hand.id).order("seat_no");
+    if (stateError) return reply({ error: stateError.message }, 500);
+    if (!(states ?? []).some((p: any) => p.user_id === user.id)) return reply({ ok: true, result: null });
+    const [{ data: settlement, error: settlementError }, { data: cards, error: cardsError }] = await Promise.all([
+      adminClient.from("hand_settlements").select("payouts").eq("hand_id", hand.id).maybeSingle(),
+      adminClient.from("hand_private_cards").select("user_id,hole_cards").eq("hand_id", hand.id)
+    ]);
+    if (settlementError || cardsError) return reply({ error: settlementError?.message || cardsError?.message }, 500);
+    const ids = (states ?? []).map((p: any) => p.user_id);
+    const { data: profiles, error: profilesError } = await adminClient.from("profiles")
+      .select("id,display_name").in("id", ids);
+    if (profilesError) return reply({ error: profilesError.message }, 500);
+    const payouts = settlement?.payouts && typeof settlement.payouts === "object" ? settlement.payouts : {};
+    const players = (states ?? []).map((p: any) => {
+      const payout = Number(payouts[p.user_id] ?? 0);
+      const cardRow = (cards ?? []).find((c: any) => c.user_id === p.user_id);
+      return {
+        userId: p.user_id,
+        displayName: (profiles ?? []).find((x: any) => x.id === p.user_id)?.display_name ?? "Player",
+        folded: !!p.folded,
+        cards: p.folded ? [] : (Array.isArray(cardRow?.hole_cards) ? cardRow.hole_cards : []),
+        payout,
+        result: p.folded ? "LOSE" : payout > 0 ? "WIN" : "LOSE"
+      };
+    });
+    return reply({ ok: true, result: {
+      handId: hand.id, handNo: hand.hand_no, pot: hand.pot,
+      board: Array.isArray(hand.community_cards) ? hand.community_cards : [],
+      players
+    }});
+  }
+
   if (body.action === "admin_view_hand_cards") {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     let handQuery = adminClient.from("hands")
