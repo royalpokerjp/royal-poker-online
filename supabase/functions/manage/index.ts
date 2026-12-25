@@ -385,18 +385,21 @@ Deno.serve(async (req) => {
     if (tableError) return reply({ error: tableError.message }, 500);
     if (!table?.is_open) return reply({ error: "このテーブルは現在閉じています。" }, 403);
 
-    // Activate admin-funded reservations before checking the player's seat.
-    // Previously activation happened only inside reserve_hand_start, creating a deadlock:
-    // player_ready required table_seats, while table_seats was populated only at hand start.
-    const { error: activationError } = await adminClient.rpc("activate_queued_seats", {
-      p_table_id: body.tableId
-    });
-    if (activationError) return reply({ error: activationError.message }, 409);
-
     const { data: seat, error: seatError } = await adminClient.from("table_seats").select("user_id")
       .eq("table_id", body.tableId).eq("user_id", user.id).maybeSingle();
     if (seatError) return reply({ error: seatError.message }, 500);
-    if (!seat) return reply({ error: "管理者の参加承認とチップ配布が完了してから、ハンドに参加できます。" }, 403);
+    let queuedForNextHand = false;
+    if (!seat) {
+      // A funded reservation is allowed to mark readiness now, but must not be
+      // inserted into table_seats during an active hand. reserve_hand_start()
+      // activates funded seats at the hand boundary before selecting participants.
+      const { data: fundedRequest, error: fundedError } = await adminClient.from("join_requests")
+        .select("id").eq("table_id", body.tableId).eq("user_id", user.id).eq("status", "funded")
+        .order("funded_at", { ascending: false }).limit(1).maybeSingle();
+      if (fundedError) return reply({ error: fundedError.message }, 500);
+      if (!fundedRequest) return reply({ error: "管理者の参加承認とチップ配布が完了してから、ハンドに参加できます。" }, 403);
+      queuedForNextHand = true;
+    }
 
     const { error } = await adminClient.from("hand_ready_players").upsert(
       { table_id: body.tableId, user_id: user.id }, { onConflict: "table_id,user_id" }
@@ -405,7 +408,7 @@ Deno.serve(async (req) => {
     const { count, error: countError } = await adminClient.from("hand_ready_players")
       .select("user_id", { count: "exact", head: true }).eq("table_id", body.tableId);
     if (countError) return reply({ error: countError.message }, 500);
-    return reply({ ok: true, readyCount: count ?? 0, shouldStart: (count ?? 0) >= 2 });
+    return reply({ ok: true, readyCount: count ?? 0, shouldStart: (count ?? 0) >= 2, queuedForNextHand, message: queuedForNextHand ? "次のハンドから参加します。現在のハンドには途中参加しません。" : "参加準備ができました。" });
   }
 
   if (body.action === "start_hand") {
