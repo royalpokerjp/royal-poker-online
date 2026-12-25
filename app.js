@@ -357,6 +357,11 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const amount=Number($('onlineJoinAmount').value),seatNo=Number($('onlineSeatSelect').value);
     btn.disabled=true;btn.textContent='処理中…';
     try{
+      // Re-check the database before trusting the in-memory seat id. This prevents a previous
+      // session's stale seatedTableIdForUser from skipping a fresh join request after exit.
+      const {data:liveSeat,error:liveSeatError}=await client.from('table_seats').select('table_id').eq('user_id',currentUser.id).limit(1).maybeSingle();
+      if(liveSeatError)throw new Error('現在の着席状態を確認できません：'+liveSeatError.message);
+      seatedTableIdForUser=liveSeat?.table_id||null;
       if(seatedTableIdForUser===selected.id){
         // Existing seat: normal table entry. Chip recovery is handled only by the dedicated recovery panel.
         const entered=await enterAndReady();
