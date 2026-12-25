@@ -1,5 +1,76 @@
 const $=id=>document.getElementById(id);
 let seconds=20,extensions=5,timerId=null,active=false,stack=10000,pot=0,turnDuration=20,extensionDuration=20;
+function makePlayingCard(card,faceUp=true){
+  const el=document.createElement('span');
+  if(!faceUp||!card){el.className='card back';el.setAttribute('aria-label','裏向きのカード');return el;}
+  const match=String(card).match(/^(10|[2-9AJQK])([♠♥♦♣])$/);
+  if(!match){el.className='card back';return el;}
+  const rank=match[1],suit=match[2],red=suit==='♥'||suit==='♦';
+  el.className='card playing-card'+(red?' red':'');
+  el.setAttribute('aria-label',rank+suit);
+  const corner=(position)=>{
+    const node=document.createElement('span');node.className='card-corner '+position;
+    const value=document.createElement('b');value.textContent=rank;
+    const symbol=document.createElement('i');symbol.textContent=suit;
+    node.append(value,symbol);return node;
+  };
+  el.appendChild(corner('top'));
+  const art=document.createElement('span');art.className='card-art';
+  if(['J','Q','K'].includes(rank)){
+    art.classList.add('face-art');
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 100 140');svg.setAttribute('aria-hidden','true');
+    svg.innerHTML='<rect x="4" y="4" width="92" height="132" rx="8" fill="#f5ecd7" stroke="#b28a42" stroke-width="3"/><path d="M50 8V132" stroke="#c6a65b" stroke-width="2"/><g fill="none" stroke="#b28a42" stroke-width="2"><path d="M13 27L23 13 33 27 43 13 50 27M87 113L77 127 67 113 57 127 50 113"/></g><g><path d="M18 51L24 29 31 44 39 24 46 46 50 39 50 59 18 59Z" fill="#c8a65a" stroke="#17130e" stroke-width="2"/><circle cx="34" cy="70" r="13" fill="#e7bd91" stroke="#17130e" stroke-width="2"/><path d="M20 65Q34 45 48 65L45 57 34 52 23 57Z" fill="#202020"/><path d="M13 111Q14 88 34 86Q54 88 55 111L50 122H18Z" fill="#26334a" stroke="#17130e" stroke-width="2"/><path d="M18 95L50 115M50 95L18 115" stroke="#c8a65a" stroke-width="3"/></g><g transform="translate(100 140) rotate(180)"><path d="M18 51L24 29 31 44 39 24 46 46 50 39 50 59 18 59Z" fill="#c8a65a" stroke="#17130e" stroke-width="2"/><circle cx="34" cy="70" r="13" fill="#e7bd91" stroke="#17130e" stroke-width="2"/><path d="M20 65Q34 45 48 65L45 57 34 52 23 57Z" fill="#202020"/><path d="M13 111Q14 88 34 86Q54 88 55 111L50 122H18Z" fill="#26334a" stroke="#17130e" stroke-width="2"/><path d="M18 95L50 115M50 95L18 115" stroke="#c8a65a" stroke-width="3"/></g><text x="50" y="77" text-anchor="middle" font-size="18" font-weight="700" fill="#17130e">♛</text>';
+    art.appendChild(svg);
+  }else{
+    art.classList.add('pip-art');
+    const pip=document.createElement('span');pip.className='pip-symbol'+(rank==='A'?' ace':'');pip.textContent=suit;art.appendChild(pip);
+    if(rank!=='A'){
+      const layouts={
+        '2':[[2,1],[2,5]],'3':[[2,1],[2,3],[2,5]],
+        '4':[[1,1],[3,1],[1,5],[3,5]],'5':[[1,1],[3,1],[2,3],[1,5],[3,5]],
+        '6':[[1,1],[3,1],[1,3],[3,3],[1,5],[3,5]],
+        '7':[[1,1],[3,1],[2,2],[1,3],[3,3],[1,5],[3,5]],
+        '8':[[1,1],[3,1],[2,2],[1,3],[3,3],[2,4],[1,5],[3,5]],
+        '9':[[1,1],[3,1],[1,2],[3,2],[2,3],[1,4],[3,4],[1,5],[3,5]],
+        '10':[[1,1],[3,1],[2,2],[1,3],[3,3],[2,3],[1,4],[3,4],[1,5],[3,5]]
+      };
+      const grid=document.createElement('span');grid.className='card-pips';
+      for(const [col,row] of layouts[rank]||[]){const p=document.createElement('i');p.textContent=suit;p.style.gridColumn=String(col);p.style.gridRow=String(row);grid.appendChild(p);}
+      art.appendChild(grid);
+    }
+  }
+  el.append(art,corner('bottom'));return el;
+}
+function showRoyalHandResult(result){
+  let overlay=document.getElementById('handResultOverlay');
+  if(!overlay){overlay=document.createElement('div');overlay.id='handResultOverlay';overlay.className='hand-result-overlay';document.body.appendChild(overlay);}
+  overlay.replaceChildren();
+  const dialog=document.createElement('section');dialog.className='hand-result-dialog';
+  const close=document.createElement('button');close.type='button';close.className='hand-result-close';close.textContent='×';close.setAttribute('aria-label','閉じる');close.addEventListener('click',()=>{overlay.hidden=true;});
+  const eyebrow=document.createElement('div');eyebrow.className='eyebrow';eyebrow.textContent='ROYAL POKER • RESULT';
+  const title=document.createElement('h2');title.textContent='HAND #'+result.handNo+' 結果';
+  const pot=document.createElement('p');pot.className='hand-result-pot';pot.textContent='POT '+Number(result.pot||0).toLocaleString();
+  const boardTitle=document.createElement('div');boardTitle.className='hand-result-section-title';boardTitle.textContent='COMMUNITY CARDS';
+  const board=document.createElement('div');board.className='hand-result-board';
+  (result.board||[]).forEach(card=>board.appendChild(makePlayingCard(card,true)));
+  const playersTitle=document.createElement('div');playersTitle.className='hand-result-section-title';playersTitle.textContent='PLAYERS';
+  const players=document.createElement('div');players.className='hand-result-players';
+  (result.players||[]).forEach(player=>{
+    const row=document.createElement('div');row.className='hand-result-player'+(player.result==='WIN'?' is-winner':'');
+    const identity=document.createElement('div');identity.className='hand-result-identity';
+    const name=document.createElement('strong');name.textContent=player.displayName||'Player';
+    const status=document.createElement('b');status.className='hand-result-status';status.textContent=player.folded?'FOLD':player.result;
+    identity.append(name,status);row.appendChild(identity);
+    const cards=document.createElement('div');cards.className='hand-result-cards';
+    if(player.folded){const hidden=document.createElement('span');hidden.className='hand-result-mucked';hidden.textContent='カード非公開';cards.appendChild(hidden);}
+    else (player.cards||[]).forEach(card=>cards.appendChild(makePlayingCard(card,true)));
+    const payout=document.createElement('small');payout.className='hand-result-payout';payout.textContent=Number(player.payout||0).toLocaleString()+' chips';
+    row.append(cards,payout);players.appendChild(row);
+  });
+  dialog.append(close,eyebrow,title,pot,boardTitle,board,playersTitle,players);
+  overlay.appendChild(dialog);overlay.hidden=false;
+}
 function toast(t){const el=$('toast');if(!el)return;el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
 function setActions(on){['foldBtn','checkBtn','callBtn','raiseBtn','allinBtn','extendBtn'].forEach(id=>{const e=$(id);if(e)e.disabled=!on});}
 function updateTimer(){if($('timer'))$('timer').textContent=seconds===Infinity?'∞':seconds;if($('timerInline'))$('timerInline').textContent=seconds===Infinity?'∞':seconds;if($('timerBar'))$('timerBar').style.width=seconds===Infinity?'100%':typeof seconds==='number'?Math.max(0,Math.min(100,seconds/Math.max(1,turnDuration)*100))+'%':'0%';if($('extensionCount'))$('extensionCount').textContent=extensions}
@@ -97,7 +168,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   window.addEventListener('error',event=>{if(status&&event.message)setStatus('画面エラー：'+event.message);});
 
   const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
-  let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, readyForCurrentHand=false, hasTermsConsent=false, isAdminUser=false;
+  let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, readyForCurrentHand=false, hasTermsConsent=false, isAdminUser=false, lastResultHandId=null;
   let currentSessionAccessToken=null, heartbeatTimer=null, lastCleanupAt=0;
   const TERMS_VERSION='2026-12-23-v1';
   let tableEntryRequested=false, approvedJoinTableId=null, seatedTableIdForUser=null;
@@ -205,25 +276,31 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     $('chipRecoveryPanel').hidden=true;$('normalLobbyJoinControls').hidden=false;
     await renderLiveHand();await loadSeats();setScreen('table');subscribeTable();
   });
+  const showLatestHandResult=async(tableId)=>{
+    if(!currentUser||!tableId)return;
+    const {data,error}=await client.functions.invoke('manage',{body:{action:'get_hand_result',tableId}});
+    if(error||data?.error||!data?.result)return;
+    if(data.result.handId===lastResultHandId)return;
+    lastResultHandId=data.result.handId;
+    showRoyalHandResult(data.result);
+  };
   const renderLiveHand=async()=>{
     const id=tableSelect.value;if(!id)return;
     updateTableTimerLabels(tablesCache.find(t=>t.id===id));
     const {data:hand}=await client.from('hands').select('id,hand_no,status,community_cards,pot,actor_user_id,deadline_at')
       .eq('table_id',id).in('status',['dealing','preflop','flop','turn','river','showdown']).is('ended_at',null).order('started_at',{ascending:false}).limit(1).maybeSingle();
-    if(!hand){if(currentHand)readyForCurrentHand=false;currentHand=null;clearInterval(timerId);seconds=turnDuration===0?'∞':'—';updateTimer();setActions(false);$('handStatus').textContent='テーブル待機中';$('onlineReadyBtn').hidden=readyForCurrentHand;$('onlineReadyBtn').disabled=false;$('onlineReadyBtn').textContent='ハンドに参加する';$('community').replaceChildren(...Array.from({length:5},()=>{const e=document.createElement('span');e.className='card back';e.textContent='♛';return e;}));return;}
+    if(!hand){if(currentHand)readyForCurrentHand=false;currentHand=null;clearInterval(timerId);seconds=turnDuration===0?'∞':'—';updateTimer();setActions(false);$('handStatus').textContent='テーブル待機中';$('onlineReadyBtn').hidden=readyForCurrentHand;$('onlineReadyBtn').disabled=false;$('onlineReadyBtn').textContent='ハンドに参加する';$('community').replaceChildren(...Array.from({length:5},()=>makePlayingCard(null,false)));await showLatestHandResult(id);return;}
     currentHand=hand;readyForCurrentHand=false;
     $('onlineReadyBtn').hidden=true;
     $('handStatus').textContent='HAND #'+hand.hand_no+' / '+hand.status.toUpperCase();
     $('pot').textContent=Number(hand.pot||0).toLocaleString();
     $('community').replaceChildren(...Array.from({length:5},(_,i)=>{
-      const e=document.createElement('span');e.className='card back';const c=hand.community_cards?.[i];
-      if(c){e.className='card'+(/[♥♦]/.test(c)?' red':'');e.textContent=c;}else e.textContent='♛';return e;
+      const c=hand.community_cards?.[i];return makePlayingCard(c,!!c);
     }));
     const {data:mine}=await client.from('hand_private_cards').select('hole_cards').eq('hand_id',hand.id).eq('user_id',currentUser?.id||'').maybeSingle();
     const yourCards=$('yourCards');
     if(yourCards)yourCards.replaceChildren(...Array.from({length:2},(_,i)=>{
-      const e=document.createElement('span');const c=mine?.hole_cards?.[i];
-      e.className=c?'card'+(/[♥♦]/.test(c)?' red':''):'card back';e.textContent=c||'♛';return e;
+      const c=mine?.hole_cards?.[i];return makePlayingCard(c,!!c);
     }));
     const myTurn=hand.actor_user_id===currentUser?.id;
     $('turnState').textContent=myTurn?'YOUR TURN':'WAITING';
@@ -272,7 +349,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
           const label=document.createElement('span');label.className='seat-name';label.dataset.playerName=name;label.textContent=s.user_id===currentUser?.id?'YOU':name;seat.appendChild(label);
           if(s.presence_status==='away'){const away=document.createElement('span');away.className='seat-away';away.textContent='離席中';seat.appendChild(away);}
           const chips=document.createElement('span');chips.className='seat-stack';chips.textContent=Number(s.stack||0).toLocaleString();if(s.user_id===currentUser?.id)chips.id='yourStack';seat.appendChild(chips);
-          if(s.user_id===currentUser?.id){const hole=document.createElement('div');hole.className='hole';hole.id='yourCards';for(let k=0;k<2;k++){const card=document.createElement('span');card.className='card back';card.textContent='♛';hole.appendChild(card);}seat.appendChild(hole);}else{const opponentHole=document.createElement('div');opponentHole.className='opponent-hole';for(let k=0;k<2;k++){const card=document.createElement('span');card.className='card back';card.textContent='♛';opponentHole.appendChild(card);}seat.appendChild(opponentHole);}
+          if(s.user_id===currentUser?.id){const hole=document.createElement('div');hole.className='hole';hole.id='yourCards';for(let k=0;k<2;k++){const card=makePlayingCard(null,false);hole.appendChild(card);}seat.appendChild(hole);}else{const opponentHole=document.createElement('div');opponentHole.className='opponent-hole';for(let k=0;k<2;k++){const card=makePlayingCard(null,false);opponentHole.appendChild(card);}seat.appendChild(opponentHole);}
         }else{
           const label=document.createElement('span');label.className='seat-name';label.textContent='空席';seat.appendChild(label);
         }
