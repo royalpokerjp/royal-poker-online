@@ -1727,3 +1727,13 @@ body[data-screen="table"] .card.playing-card.red{color:#b32632}
   .seat-position-bb{border-color:#d5a44a;color:#ffe0a0}
   .seat-position-btn{border-color:#e0c66e;color:#fff0b9}
 }
+
+/* Compact player-name badges and live bet contribution labels. */
+.seat-name-line{display:flex;align-items:center;justify-content:center;gap:4px;max-width:100%;white-space:nowrap}
+.seat-position-badge{display:inline-flex;align-items:center;justify-content:center;padding:1px 4px;border-radius:4px;font-size:8px;font-weight:800;line-height:1.35;letter-spacing:.02em;background:#b99345;color:#17120a;text-shadow:none}
+.seat-position-sb{background:#d7d0bb;color:#171717}
+.seat-position-bb{background:#e2bd62;color:#17120a}
+.seat-position-btn{background:#f1e8d0;color:#17120a}
+.seat-position-both{background:#b8a0e3;color:#17120a}
+.seat-bet-label{display:block;margin-top:2px;padding:1px 4px;border-radius:4px;background:#111b;color:#f0d38b;font-size:8px;font-weight:700;line-height:1.3;white-space:nowrap;text-shadow:none}
+.side-pot-breakdown{display:flex;flex-direction:column;gap:1px;margin-top:3px;color:#e7cb83;font-size:8px;letter-spacing:.04em;white-space:nowrap}
