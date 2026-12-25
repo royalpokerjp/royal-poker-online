@@ -340,6 +340,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     readyForCurrentHand=true;
     setScreen('table');
     $('onlineReadyBtn').hidden=true;$('onlineReadyBtn').disabled=false;
+    if(data.queuedForNextHand){lobbyStatus.textContent=data.message||'次のハンドから参加します。';toast('次のハンドから参加します。現在のハンドには参加しません。');}
     if(data.shouldStart){
       const started=await client.functions.invoke('manage',{body:{action:'start_hand',tableId}});
       if(started.error||started.data?.error){$('onlineReadyBtn').textContent='もう一度参加する';lobbyStatus.textContent='ハンド開始待機：'+(started.data?.error||started.error?.message);return false;}
