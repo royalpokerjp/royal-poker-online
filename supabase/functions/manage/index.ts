@@ -554,6 +554,10 @@ Deno.serve(async (req) => {
     const { data: hand, error: handError } = await adminClient.from("hands")
       .select("id,table_id,status,pot").eq("id",body.handId).maybeSingle();
     if (handError || !hand) return reply({ error: handError?.message || "Hand not found" }, 404);
+    if (hand.status === "complete") {
+      const { data: existingSettlement } = await adminClient.from("hand_settlements").select("payouts").eq("hand_id",hand.id).maybeSingle();
+      return reply({ ok:true, handId:hand.id, alreadySettled:true, payouts:existingSettlement?.payouts ?? {} });
+    }
     if (hand.status !== "showdown") return reply({ error: "Hand is not at showdown" }, 409);
     if (!isAdmin) {
       const { data: participant } = await adminClient.from("hand_player_state").select("user_id")
