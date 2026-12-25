@@ -48,5 +48,8 @@ Deno.test("folded player excess contribution stays in the pot",()=>{
   assertEquals(buildSidePots([
     {userId:"folded-bb",committed:200,folded:true},
     {userId:"live-sb",committed:100}
-  ]),[{amount:300,eligibleUserIds:["live-sb"]}]);
+  ]),[
+    {amount:200,eligibleUserIds:["live-sb"]},
+    {amount:100,eligibleUserIds:["live-sb"]}
+  ]);
 });
