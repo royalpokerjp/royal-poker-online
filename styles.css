@@ -1600,3 +1600,34 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
   }
 }
 
+
+
+/* Cross-device consistency: size every player's cards relative to the phone viewport,
+   so different iPhone widths / Safari display scales keep the same table proportions. */
+@media (max-width:600px) {
+  body[data-screen="table"] .poker-table #community > .card {
+    width:14.9vw!important; min-width:14.9vw!important; max-width:14.9vw!important;
+    height:20.2vw!important; min-height:20.2vw!important; max-height:20.2vw!important;
+    font-size:6.5vw!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole > .card {
+    width:8.45vw!important; min-width:8.45vw!important; max-width:8.45vw!important;
+    height:12.55vw!important; min-height:12.55vw!important; max-height:12.55vw!important;
+    font-size:3.75vw!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards,
+  body[data-screen="table"] #yourCards {
+    width:27.9vw!important; height:25.05vw!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards > .card,
+  body[data-screen="table"] #yourCards > .card {
+    width:16.83vw!important; min-width:16.83vw!important; max-width:16.83vw!important;
+    height:25.05vw!important; min-height:25.05vw!important; max-height:25.05vw!important;
+    font-size:7.45vw!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards > .card:last-child,
+  body[data-screen="table"] #yourCards > .card:last-child { left:10.95vw!important; }
+  body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole > .card:last-child {
+    left:4.48vw!important;
+  }
+}
