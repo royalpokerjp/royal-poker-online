@@ -350,8 +350,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const yourCards=$('yourCards');
     if(yourCards)yourCards.replaceChildren(...Array.from({length:2},(_,i)=>{const c=mine?.hole_cards?.[i];return makePlayingCard(c,!!c);}));
 
-    // Current betting data and BTN/SB/BB are returned through the participant-checked server endpoint.
-    document.querySelectorAll('#tableSeats .seat-position-badge').forEach(node=>node.remove());
+    // Position labels sit directly beside player names; each seat also shows its current-street contribution.
+    document.querySelectorAll('#tableSeats .seat-position-badge,#tableSeats .seat-bet-label').forEach(node=>node.remove());
     const positionData=positions?.data||{};
     const betting=positionData.betting||{};
     const roleBySeat=new Map();
@@ -360,12 +360,26 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       const key=Number(seatNo),existing=roleBySeat.get(key);
       roleBySeat.set(key,existing?existing+'/'+role:role);
     });
-    roleBySeat.forEach((role,seatNo)=>{
-      const seatEl=document.querySelector('#tableSeats .seat[data-seat-no="'+seatNo+'"]');
+    (positionData.playerBets||[]).forEach(player=>{
+      const seatEl=document.querySelector('#tableSeats .seat[data-seat-no="'+Number(player.seat_no)+'"]');
       if(!seatEl)return;
-      const badge=document.createElement('span');badge.className='seat-position-badge '+(role.includes('/')?'seat-position-both':'seat-position-'+role.toLowerCase());badge.textContent=role;
-      badge.title=role.includes('/')?'ディーラーボタン／スモールブラインド':role==='BTN'?'ディーラーボタン':role==='SB'?'スモールブラインド':'ビッグブラインド';
-      seatEl.insertBefore(badge,seatEl.firstChild);
+      const nameLine=seatEl.querySelector('.seat-name-line');
+      const role=roleBySeat.get(Number(player.seat_no));
+      if(role&&nameLine){
+        const badge=document.createElement('span');badge.className='seat-position-badge '+(role.includes('/')?'seat-position-both':'seat-position-'+role.toLowerCase());badge.textContent=role;
+        badge.title=role.includes('/')?'ディーラーボタン／スモールブラインド':role==='BTN'?'ディーラーボタン':role==='SB'?'スモールブラインド':'ビッグブラインド';
+        nameLine.appendChild(badge);
+      }
+      const bet=document.createElement('span');bet.className='seat-bet-label';bet.textContent='BET '+Number(player.street_committed||0).toLocaleString();
+      if(player.folded)bet.textContent+=' / FOLD';
+      seatEl.appendChild(bet);
+    });
+    // Show side pots only when unequal all-in contributions create multiple eligible layers.
+    let sidePotBox=document.getElementById('sidePotBreakdown');
+    if(!sidePotBox){sidePotBox=document.createElement('div');sidePotBox.id='sidePotBreakdown';sidePotBox.className='side-pot-breakdown';$('pot').parentElement.appendChild(sidePotBox);}
+    sidePotBox.replaceChildren();
+    (positionData.sidePots||[]).forEach((pot,index)=>{
+      const line=document.createElement('span');line.textContent='SIDE POT '+(index+1)+'  '+Number(pot.amount).toLocaleString();sidePotBox.appendChild(line);
     });
 
     if(hand.status==='showdown'){
@@ -436,7 +450,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
         if(s){
           const name=s.profiles?.display_name||'Player';
           const avatar=document.createElement('span');avatar.className='avatar';avatar.textContent=Array.from(name)[0]||'P';seat.appendChild(avatar);
-          const label=document.createElement('span');label.className='seat-name';label.dataset.playerName=name;label.textContent=s.user_id===currentUser?.id?'YOU':name;seat.appendChild(label);
+          const nameLine=document.createElement('span');nameLine.className='seat-name-line';const label=document.createElement('span');label.className='seat-name';label.dataset.playerName=name;label.textContent=s.user_id===currentUser?.id?'YOU':name;nameLine.appendChild(label);seat.appendChild(nameLine);
           if(s.presence_status==='away'){const away=document.createElement('span');away.className='seat-away';away.textContent='離席中';seat.appendChild(away);}
           const chips=document.createElement('span');chips.className='seat-stack';chips.textContent=Number(s.stack||0).toLocaleString();if(s.user_id===currentUser?.id)chips.id='yourStack';seat.appendChild(chips);
           if(s.user_id===currentUser?.id){const hole=document.createElement('div');hole.className='hole';hole.id='yourCards';for(let k=0;k<2;k++){const card=makePlayingCard(null,false);hole.appendChild(card);}seat.appendChild(hole);}else{const opponentHole=document.createElement('div');opponentHole.className='opponent-hole';for(let k=0;k<2;k++){const card=makePlayingCard(null,false);opponentHole.appendChild(card);}seat.appendChild(opponentHole);}
