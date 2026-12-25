@@ -317,19 +317,23 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     $('pot').textContent=Number(hand.pot||0).toLocaleString();
     $('community').replaceChildren(...Array.from({length:5},(_,i)=>{const c=hand.community_cards?.[i];return makePlayingCard(c,!!c);}));
 
-    const [{data:betting,error:bettingError},{data:ownState,error:statesError},{data:mine},{data:positions,error:positionsError}] = await Promise.all([
-      client.from('hand_betting_state').select('current_bet,min_raise,actor_user_id').eq('hand_id',hand.id).maybeSingle(),
+    const [{data:ownState,error:statesError},{data:mine},{data:positions,error:positionsError}] = await Promise.all([
       client.from('hand_player_state').select('user_id,seat_no,folded,street_committed,extensions_used').eq('hand_id',hand.id).eq('user_id',currentUser?.id||'').maybeSingle(),
       client.from('hand_private_cards').select('hole_cards').eq('hand_id',hand.id).eq('user_id',currentUser?.id||'').maybeSingle(),
       client.functions.invoke('manage',{body:{action:'get_hand_positions',handId:hand.id}})
     ]);
-    if(bettingError||statesError||positionsError||positions?.error){$('turnState').textContent='SYNC ERROR';setActions(false);toast('対戦情報の同期に失敗しました：'+(positions?.error||positionsError?.message||bettingError?.message||statesError?.message));return;}
+    if(statesError||positionsError||positions?.error){
+      $('turnState').textContent='SYNC ERROR';setActions(false);
+      toast('対戦情報の同期に失敗しました：'+(positions?.error||positionsError?.message||statesError?.message));
+      return;
+    }
     const yourCards=$('yourCards');
     if(yourCards)yourCards.replaceChildren(...Array.from({length:2},(_,i)=>{const c=mine?.hole_cards?.[i];return makePlayingCard(c,!!c);}));
 
-    // BTN/SB/BB seat positions are returned by the server without exposing opponents' private cards.
+    // Current betting data and BTN/SB/BB are returned through the participant-checked server endpoint.
     document.querySelectorAll('#tableSeats .seat-position-badge').forEach(node=>node.remove());
     const positionData=positions?.data||{};
+    const betting=positionData.betting||{};
     const roleBySeat=new Map();
     [[positionData.dealerSeat,'BTN'],[positionData.smallBlindSeat,'SB'],[positionData.bigBlindSeat,'BB']].forEach(([seatNo,role])=>{
       if(seatNo==null)return;
