@@ -1599,3 +1599,6 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
     bottom:calc(100% - 40.5px)!important;
   }
 }
+
+/* Keep the hole-card offset isolated from the community board and every seat. */
+#yourCards{position:relative;transform:translateY(13px);z-index:2;}
