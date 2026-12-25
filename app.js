@@ -330,11 +330,17 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     // BTN/SB/BB seat positions are returned by the server without exposing opponents' private cards.
     document.querySelectorAll('#tableSeats .seat-position-badge').forEach(node=>node.remove());
     const positionData=positions?.data||{};
-    const roleBySeat=new Map([[positionData.dealerSeat,'BTN'],[positionData.smallBlindSeat,'SB'],[positionData.bigBlindSeat,'BB']].filter(([n])=>n!=null));
+    const roleBySeat=new Map();
+    [[positionData.dealerSeat,'BTN'],[positionData.smallBlindSeat,'SB'],[positionData.bigBlindSeat,'BB']].forEach(([seatNo,role])=>{
+      if(seatNo==null)return;
+      const key=Number(seatNo),existing=roleBySeat.get(key);
+      roleBySeat.set(key,existing?existing+'/'+role:role);
+    });
     roleBySeat.forEach((role,seatNo)=>{
       const seatEl=document.querySelector('#tableSeats .seat[data-seat-no="'+seatNo+'"]');
       if(!seatEl)return;
-      const badge=document.createElement('span');badge.className='seat-position-badge seat-position-'+role.toLowerCase();badge.textContent=role;badge.title=role==='BTN'?'ディーラーボタン':role==='SB'?'スモールブラインド':'ビッグブラインド';
+      const badge=document.createElement('span');badge.className='seat-position-badge '+(role.includes('/')?'seat-position-both':'seat-position-'+role.toLowerCase());badge.textContent=role;
+      badge.title=role.includes('/')?'ディーラーボタン／スモールブラインド':role==='BTN'?'ディーラーボタン':role==='SB'?'スモールブラインド':'ビッグブラインド';
       seatEl.insertBefore(badge,seatEl.firstChild);
     });
 
