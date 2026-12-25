@@ -99,7 +99,9 @@ export function uncalledRefunds(players: PlayerBet[]): Record<string,number> {
   const highest=ranked[0].committed;
   const second=ranked[1]?.committed ?? 0;
   const topCount=ranked.filter(p=>p.committed===highest).length;
-  if (topCount!==1 || highest<=second) return {};
+  // A folded player's unmatched-looking blind or bet remains in the pot.
+  // Only a live player can receive an uncalled excess contribution back.
+  if (ranked[0].folded || topCount!==1 || highest<=second) return {};
   return { [ranked[0].userId]: highest-second };
 }
 
