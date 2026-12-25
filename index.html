@@ -103,9 +103,9 @@
   window.ROYAL_POKER_SUPABASE_PUBLISHABLE_KEY='sb_publishable_HYHOa8j9AtraSLLyTJgrmw_U4wtIPWT';
   if(status)status.textContent='ログイン画面を起動しています…';
   const appSources=[
-   './app.js?v=20261225-26',
-   'https://raw.githubusercontent.com/royalpokerjp/royal-poker-online/main/app.js?v=20261225-26',
-   'https://cdn.jsdelivr.net/gh/royalpokerjp/royal-poker-online@main/app.js?v=20261225-17'
+   './app.js?v=20261225-34',
+   'https://raw.githubusercontent.com/royalpokerjp/royal-poker-online/main/app.js?v=20261225-34',
+   'https://cdn.jsdelivr.net/gh/royalpokerjp/royal-poker-online@main/app.js?v=20261225-34'
   ];
   let appLoaded=false,lastAppError=null;
   for(const source of appSources){
@@ -126,7 +126,7 @@
 </script>
 <script>
 if('serviceWorker' in navigator){
- navigator.serviceWorker.register('./sw.js?v=20261225-24',{updateViaCache:'none'})
+ navigator.serviceWorker.register('./sw.js?v=20261225-34',{updateViaCache:'none'})
  .then(reg=>reg.update()).catch(()=>{});
 }
 </script></body></html>
