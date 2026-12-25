@@ -1600,3 +1600,37 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
   }
 }
 
+
+
+/* Device-independent card proportions: use the poker table width, not phone viewport width.
+   This keeps iPhone 16 and 16 Pro Max card-to-table ratios identical. */
+@supports (width: 1cqw) {
+  @media (max-width:600px) {
+    body[data-screen="table"] .poker-table { container-type:inline-size!important; }
+    body[data-screen="table"] .poker-table #community > .card {
+      width:12.56cqw!important; min-width:12.56cqw!important; max-width:12.56cqw!important;
+      height:16.74cqw!important; min-height:16.74cqw!important; max-height:16.74cqw!important;
+      font-size:5.82cqw!important;
+    }
+    body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole > .card {
+      width:7.86cqw!important; min-width:7.86cqw!important; max-width:7.86cqw!important;
+      height:11.70cqw!important; min-height:11.70cqw!important; max-height:11.70cqw!important;
+      font-size:3.49cqw!important;
+    }
+    body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards,
+    body[data-screen="table"] #yourCards {
+      width:26.05cqw!important; height:23.41cqw!important;
+    }
+    body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards > .card,
+    body[data-screen="table"] #yourCards > .card {
+      width:15.73cqw!important; min-width:15.73cqw!important; max-width:15.73cqw!important;
+      height:23.41cqw!important; min-height:23.41cqw!important; max-height:23.41cqw!important;
+      font-size:6.98cqw!important;
+    }
+    body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards > .card:last-child,
+    body[data-screen="table"] #yourCards > .card:last-child { left:10.23cqw!important; }
+    body[data-screen="table"] .poker-table #tableSeats .seat .opponent-hole > .card:last-child {
+      left:4.19cqw!important;
+    }
+  }
+}
