@@ -351,7 +351,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
         const {data:settlement,error:settlementError}=await client.functions.invoke('manage',{body:{action:'settle_hand',handId:hand.id}});
         settlingHandId=null;
         if(settlementError||settlement?.error){
-          $('handStatus').textContent='精算待機中';toast('精算を完了できません：'+(settlement?.error||settlementError?.message||'再読み込みしてください'));
+          const message=settlement?.error||settlementError?.message||'再読み込みしてください';
+          if(/already settled|すでに精算/i.test(message)){await renderLiveHand();}
+          else{$('handStatus').textContent='精算待機中';toast('精算を完了できません：'+message);}
         }else{
           toast('ハンド精算完了');
           await renderLiveHand();
@@ -379,6 +381,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       $('extendBtn').textContent=extensionDuration===-1?'無制限延長':'+'+extensionDuration+'秒 延長';
       const callAmount=Math.max(0,Number(betting?.current_bet||0)-Number(myState?.street_committed||0));
       $('callAmount').textContent=callAmount.toLocaleString();
+      $('checkBtn').disabled=callAmount>0;
+      $('callBtn').disabled=callAmount<=0;
       const range=$('raiseRange'),minimum=Number(betting?.current_bet||0)+Number(betting?.min_raise||200);
       range.min=String(minimum);range.max=String(Math.max(minimum,Number(mySeat?.stack||0)+Number(myState?.street_committed||0)));
       range.value=String(minimum);$('raiseValue').textContent=minimum.toLocaleString();
