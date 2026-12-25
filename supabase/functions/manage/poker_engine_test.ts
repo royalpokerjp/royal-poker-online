@@ -39,3 +39,14 @@ Deno.test("returns unmatched top bet to its owner",()=>{
   assertEquals(uncalledRefunds([{userId:"a",committed:100},{userId:"b",committed:250},{userId:"c",committed:100}]),{b:150});
   assertEquals(buildSidePots([{userId:"a",committed:100},{userId:"b",committed:250},{userId:"c",committed:100}]),[{amount:300,eligibleUserIds:["a","b","c"]}]);
 });
+
+Deno.test("folded player excess contribution stays in the pot",()=>{
+  assertEquals(uncalledRefunds([
+    {userId:"folded-bb",committed:200,folded:true},
+    {userId:"live-sb",committed:100}
+  ]),{});
+  assertEquals(buildSidePots([
+    {userId:"folded-bb",committed:200,folded:true},
+    {userId:"live-sb",committed:100}
+  ]),[{amount:300,eligibleUserIds:["live-sb"]}]);
+});
