@@ -619,7 +619,7 @@ Deno.serve(async (req) => {
   if (body.action === "admin_view_hand_cards") {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     let handQuery = adminClient.from("hands")
-      .select("id,table_id,hand_no,status,community_cards,started_at")
+      .select("id,table_id,hand_no,status,pot,community_cards,started_at")
       .in("status", ["dealing","preflop","flop","turn","river","showdown"]).is("ended_at", null);
     if (body.handId) handQuery = handQuery.eq("id", body.handId);
     else if (body.tableId) handQuery = handQuery.eq("table_id", body.tableId);
@@ -636,7 +636,7 @@ Deno.serve(async (req) => {
     const { data: playerStates, error: playerStatesError } = await adminClient.from("hand_player_state")
       .select("user_id,folded").eq("hand_id", hand.id);
     if (playerStatesError) return reply({ error: playerStatesError.message }, 500);
-    const players = (cardRows ?? []).map((row: any) => ({
+    const players: any[] = (cardRows ?? []).map((row: any) => ({
       userId: row.user_id,
       displayName: row.profiles?.display_name ?? "Player",
       cards: Array.isArray(row.hole_cards) ? row.hole_cards : [],
