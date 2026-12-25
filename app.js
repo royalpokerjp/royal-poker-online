@@ -317,24 +317,20 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     $('pot').textContent=Number(hand.pot||0).toLocaleString();
     $('community').replaceChildren(...Array.from({length:5},(_,i)=>{const c=hand.community_cards?.[i];return makePlayingCard(c,!!c);}));
 
-    const [{data:betting,error:bettingError},{data:handStates,error:statesError},{data:mine}] = await Promise.all([
-      client.from('hand_betting_state').select('dealer_seat,small_blind,big_blind,current_bet,min_raise,actor_user_id').eq('hand_id',hand.id).maybeSingle(),
-      client.from('hand_player_state').select('user_id,seat_no,folded,street_committed,extensions_used').eq('hand_id',hand.id).order('seat_no'),
-      client.from('hand_private_cards').select('hole_cards').eq('hand_id',hand.id).eq('user_id',currentUser?.id||'').maybeSingle()
+    const [{data:betting,error:bettingError},{data:ownState,error:statesError},{data:mine},{data:positions,error:positionsError}] = await Promise.all([
+      client.from('hand_betting_state').select('current_bet,min_raise,actor_user_id').eq('hand_id',hand.id).maybeSingle(),
+      client.from('hand_player_state').select('user_id,seat_no,folded,street_committed,extensions_used').eq('hand_id',hand.id).eq('user_id',currentUser?.id||'').maybeSingle(),
+      client.from('hand_private_cards').select('hole_cards').eq('hand_id',hand.id).eq('user_id',currentUser?.id||'').maybeSingle(),
+      client.functions.invoke('manage',{body:{action:'get_hand_positions',handId:hand.id}})
     ]);
-    if(bettingError||statesError){$('turnState').textContent='SYNC ERROR';setActions(false);toast('対戦情報の同期に失敗しました。');return;}
+    if(bettingError||statesError||positionsError||positions?.error){$('turnState').textContent='SYNC ERROR';setActions(false);toast('対戦情報の同期に失敗しました：'+(positions?.error||positionsError?.message||bettingError?.message||statesError?.message));return;}
     const yourCards=$('yourCards');
     if(yourCards)yourCards.replaceChildren(...Array.from({length:2},(_,i)=>{const c=mine?.hole_cards?.[i];return makePlayingCard(c,!!c);}));
 
-    // Derive BTN/SB/BB from the server's per-hand dealer seat and actual participants.
+    // BTN/SB/BB seat positions are returned by the server without exposing opponents' private cards.
     document.querySelectorAll('#tableSeats .seat-position-badge').forEach(node=>node.remove());
-    const activeSeats=(handStates||[]).map(p=>Number(p.seat_no)).filter(Number.isFinite).sort((x,y)=>x-y);
-    const dealerSeat=Number(betting?.dealer_seat);
-    const nextSeat=(from)=>activeSeats.filter(n=>n!==from).sort((x,y)=>((x-from+9)%9)-((y-from+9)%9))[0]??null;
-    let sbSeat=null,bbSeat=null;
-    if(activeSeats.length===2){sbSeat=dealerSeat;bbSeat=nextSeat(dealerSeat);}
-    else if(activeSeats.length>=3){sbSeat=nextSeat(dealerSeat);bbSeat=sbSeat==null?null:nextSeat(sbSeat);}
-    const roleBySeat=new Map([[dealerSeat,'BTN'],[sbSeat,'SB'],[bbSeat,'BB']].filter(([n])=>n!=null));
+    const positionData=positions?.data||{};
+    const roleBySeat=new Map([[positionData.dealerSeat,'BTN'],[positionData.smallBlindSeat,'SB'],[positionData.bigBlindSeat,'BB']].filter(([n])=>n!=null));
     roleBySeat.forEach((role,seatNo)=>{
       const seatEl=document.querySelector('#tableSeats .seat[data-seat-no="'+seatNo+'"]');
       if(!seatEl)return;
@@ -358,8 +354,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       return;
     }
 
-    const myState=(handStates||[]).find(p=>p.user_id===currentUser?.id);
-    const actorId=betting?.actor_user_id||hand.actor_user_id;
+    const myState=ownState;
+    const actorId=betting?.actor_user_id||positionData.actorUserId||hand.actor_user_id;
     const myTurn=!!myState&&!myState.folded&&actorId===currentUser?.id;
     $('turnState').textContent=myTurn?'YOUR TURN':myState?.folded?'FOLDED':'WAITING';
     setActions(myTurn);
