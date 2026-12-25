@@ -497,7 +497,40 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
 
   tableSelect.addEventListener('change',()=>{updateTableTimerLabels(tablesCache.find(t=>t.id===tableSelect.value));loadSeats();subscribeTable();});
   adminTableSelect.addEventListener('change',syncAdminTableForm);
-  const saveTableOnlineState=async(isOpen,sourceButton=null)=>{const table=tablesCache.find(t=>t.id===adminTableSelect.value);if(!table){$('adminTableSettingsStatus').textContent='対象テーブルを選択してください。';return;}const turnSeconds=Number($('adminTurnSecondsSelect').value),extensionSeconds=Number($('adminExtensionSecondsSelect').value),smallBlind=Number($('smallBlindInput').value),bigBlind=Number($('bigBlindInput').value),rakePercent=Number($('rakePercentInput').value),maxRebuyChips=Number($('maxRebuyChipsSelect').value);if(!Number.isSafeInteger(smallBlind)||!Number.isSafeInteger(bigBlind)||smallBlind<1||bigBlind<=smallBlind||!Number.isInteger(rakePercent)||rakePercent<0||rakePercent>10){$('adminTableSettingsStatus').textContent='ブラインド（SB＜BB）またはレーキ率（0〜10%）を確認してください。';return;}if(!Number.isSafeInteger(maxRebuyChips)||maxRebuyChips<5000||maxRebuyChips>50000||maxRebuyChips%5000!==0){$('adminTableSettingsStatus').textContent='リバイ上限は5,000〜50,000の5,000刻みで選択してください。';return;}const btn=sourceButton||(isOpen?$('adminOpenTableBtn'):$('adminCloseTableBtn'));if(!btn){$('adminTableSettingsStatus').textContent='保存ボタンを初期化できません。';return;}if(btn.disabled)return;btn.disabled=true;$('adminTableSettingsStatus').textContent='ブラインド・レーキ・リバイ上限を保存しています…';try{const {data,error}=await client.functions.invoke('manage',{body:{action:'set_table_open',tableId:table.id,isOpen,turnSeconds,extensionSeconds,smallBlind,bigBlind,rakeBasisPoints:Math.round(rakePercent*100),maxEntryChips:Number(table.max_entry_chips??50000),maxRebuyChips}});if(error||data?.error)throw new Error(data?.error||error?.message||'サーバーから応答がありません');await loadLobby();const saved=tablesCache.find(t=>t.id===table.id);if(saved){adminTableSelect.value=saved.id;syncAdminTableForm();}$('adminTableSettingsStatus').textContent=table.name+'：ブラインド '+smallBlind+' / '+bigBlind+'、レーキ '+rakePercent+'%、リバイ上限 '+maxRebuyChips.toLocaleString()+' を保存しました。'+(isOpen?' テーブルはオンラインです。':' テーブルはオフラインです。');}catch(error){console.error('[ROYAL POKER] table settings save failed',error);$('adminTableSettingsStatus').textContent='保存できません：'+(error?.message||String(error));}finally{btn.disabled=false;}};
+  const saveTableOnlineState=async(isOpen,sourceButton=null)=>{
+    const table=tablesCache.find(t=>t.id===adminTableSelect.value);
+    const status=$('adminTableSettingsStatus');
+    if(!isAdminUser){status.textContent='管理者権限が確認できません。再ログインしてください。';return;}
+    if(!table){status.textContent='対象テーブルを選択してください。';return;}
+    const turnSeconds=Number($('adminTurnSecondsSelect').value);
+    const extensionSeconds=Number($('adminExtensionSecondsSelect').value);
+    const smallBlind=Number($('smallBlindInput').value);
+    const bigBlind=Number($('bigBlindInput').value);
+    const rakePercent=Number($('rakePercentInput').value);
+    const maxRebuyChips=Number($('maxRebuyChipsSelect').value);
+    if(!Number.isSafeInteger(smallBlind)||!Number.isSafeInteger(bigBlind)||smallBlind<1||bigBlind<=smallBlind||!Number.isInteger(rakePercent)||rakePercent<0||rakePercent>10){status.textContent='ブラインド（SB＜BB）またはレーキ率（0〜10%）を確認してください。';return;}
+    if(!Number.isSafeInteger(maxRebuyChips)||maxRebuyChips<5000||maxRebuyChips>50000||maxRebuyChips%5000!==0){status.textContent='リバイ上限は5,000〜50,000の5,000刻みで選択してください。';return;}
+    if(![0,20,30,45,60].includes(turnSeconds)||![-1,0,5,10,20,30].includes(extensionSeconds)){status.textContent='持ち時間または延長時間の設定を確認してください。';return;}
+    const btn=sourceButton||$('saveBlindBtn');
+    if(!btn){status.textContent='保存ボタンを初期化できません。';return;}
+    if(btn.disabled)return;
+    btn.disabled=true;
+    status.textContent='ブラインド・レーキ・リバイ上限を保存しています…';
+    try{
+      const {data,error}=await client.functions.invoke('manage',{body:{action:'set_table_open',tableId:table.id,isOpen,turnSeconds,extensionSeconds,smallBlind,bigBlind,rakeBasisPoints:Math.round(rakePercent*100),maxEntryChips:Number(table.max_entry_chips??50000),maxRebuyChips}});
+      if(error||data?.error)throw new Error(data?.error||error?.message||'サーバーから応答がありません');
+      if(!data?.ok||!data?.table)throw new Error('サーバーから保存完了の確認が返りませんでした。');
+      await loadLobby();
+      const saved=tablesCache.find(t=>t.id===table.id);
+      if(!saved||saved.is_open!==isOpen)throw new Error('保存後の状態を再確認できませんでした。ページを再読み込みして状態を確認してください。');
+      adminTableSelect.value=saved.id;
+      syncAdminTableForm();
+      status.textContent=table.name+'：ブラインド '+smallBlind+' / '+bigBlind+'、レーキ '+rakePercent+'%、リバイ上限 '+maxRebuyChips.toLocaleString()+' を保存しました。'+(isOpen?' テーブルはオンラインです。':' テーブルはオフラインです。');
+    }catch(error){
+      console.error('[ROYAL POKER] table settings save failed',error);
+      status.textContent='保存できません：'+(error?.message||String(error))+'（設定は再確認してください）';
+    }finally{btn.disabled=false;}
+  };
   
   $('saveBlindBtn').addEventListener('click',()=>{const selected=tablesCache.find(t=>t.id===adminTableSelect.value);saveTableOnlineState(selected?.is_open===true,$('saveBlindBtn'));});
   $('adminOpenTableBtn').addEventListener('click',()=>saveTableOnlineState(true,$('adminOpenTableBtn')));
