@@ -1659,3 +1659,38 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
     bottom:calc(100% - 56px)!important;
   }
 }
+
+/* Standard playing-card faces and ornate casino card backs. */
+body[data-screen="table"] .card.playing-card{position:relative;display:block;overflow:hidden;flex:none;background:linear-gradient(145deg,#fffdf7 0%,#eee4ce 100%);color:#17130e;border:1px solid #d6c7a5;border-radius:6px;box-shadow:0 2px 7px #0008,inset 0 0 0 1px #fff8}
+body[data-screen="table"] .card.playing-card.red{color:#b42d35}
+.playing-card .card-corner{position:absolute;z-index:2;display:flex;flex-direction:column;align-items:center;line-height:.9;font-family:Georgia,serif;font-weight:700}
+.playing-card .card-corner b{font-size:.55em}.playing-card .card-corner i{font-size:.52em;font-style:normal}
+.playing-card .card-corner.top{top:3px;left:4px}.playing-card .card-corner.bottom{right:4px;bottom:3px;transform:rotate(180deg)}
+.playing-card .card-art{position:absolute;inset:17% 13%;display:grid;place-items:center}
+.playing-card .pip-art{inset:17% 15%}.playing-card .pip-symbol{position:absolute;font-size:1.8em;line-height:1}.playing-card .pip-symbol.ace{font-size:2.7em}
+.playing-card .card-pips{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(5,1fr);align-items:center;justify-items:center}
+.playing-card .card-pips i{font-style:normal;font-size:.72em;line-height:1}
+.playing-card .face-art{inset:16% 13%}.playing-card .face-art svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 1px #0003)}
+body[data-screen="table"] .card.back{position:relative;overflow:hidden;color:transparent;background-color:#7b2024;background-image:repeating-linear-gradient(45deg,transparent 0 4px,#d7b96a55 4px 5px,transparent 5px 9px),repeating-linear-gradient(-45deg,#3b1018 0 3px,#8f3032 3px 6px,#3b1018 6px 9px);border:2px solid #d7c28d;border-radius:6px;box-shadow:inset 0 0 0 2px #53151d,inset 0 0 0 4px #e0c87888,0 2px 7px #0008}
+body[data-screen="table"] .card.back::after{content:"";position:absolute;inset:25%;border:1px solid #e9d28d;border-radius:50%;background:radial-gradient(circle,#e5cc8b 0 8%,#6f1c25 10% 30%,#d6b86e 32% 35%,transparent 37%);box-shadow:0 0 0 2px #641923,0 0 0 3px #d5b96e}
+.hand-result-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:18px;background:#000d;backdrop-filter:blur(7px)}
+.hand-result-overlay[hidden]{display:none}
+.hand-result-dialog{position:relative;width:min(440px,100%);max-height:min(88svh,760px);overflow:auto;padding:20px 16px 18px;border:1px solid #c6a45a;border-radius:16px;background:linear-gradient(145deg,#1b1811,#080807);box-shadow:0 20px 65px #000e}
+.hand-result-close{position:absolute;right:12px;top:10px;width:34px;height:34px;border:1px solid #806334;border-radius:50%;background:#0b0a08;color:#f0d894;font-size:24px}
+.hand-result-dialog h2{margin:6px 42px 2px 0;color:#f6e5b7;font:600 25px Georgia,serif;letter-spacing:.04em}
+.hand-result-pot{margin:0 0 16px;color:#d8bd7c;font-size:12px}
+.hand-result-section-title{margin:14px 0 8px;color:#c7a65b;font-size:10px;letter-spacing:.16em}
+.hand-result-board{display:flex;justify-content:center;gap:6px;min-height:64px}
+.hand-result-board .card{width:42px;height:62px;font-size:23px}
+.hand-result-players{display:grid;gap:8px}
+.hand-result-player{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px;padding:10px;border:1px solid #4a3b25;border-radius:10px;background:#0c0b09}
+.hand-result-player.is-winner{border-color:#d9b85e;background:linear-gradient(100deg,#342711,#11100c)}
+.hand-result-identity{display:flex;align-items:center;justify-content:space-between;gap:8px;grid-column:1/-1}
+.hand-result-identity strong{color:#f2e5c7;font-size:13px}
+.hand-result-status{padding:3px 9px;border-radius:12px;background:#382a16;color:#e5c77d;font-size:10px;letter-spacing:.08em}
+.hand-result-player:not(.is-winner) .hand-result-status{background:#292421;color:#b8aaa0}
+.hand-result-cards{display:flex;gap:5px;min-height:58px}
+.hand-result-cards .card{width:39px;height:58px;font-size:21px}
+.hand-result-payout{align-self:end;color:#c9b98f;font-size:10px;text-align:right;white-space:nowrap}
+.hand-result-mucked{align-self:center;color:#928879;font-size:11px}
+@media(max-width:600px){.hand-result-dialog{padding:18px 12px 14px}.hand-result-board .card{width:clamp(34px,9vw,42px);height:clamp(51px,13vw,62px)}.hand-result-cards .card{width:37px;height:55px}}
