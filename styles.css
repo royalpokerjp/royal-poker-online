@@ -1544,3 +1544,49 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
     z-index:2!important;
   }
 }
+
+
+/* Hero hand: 1.5x card size, lowered toward the YOU label without entering YOUR ACTION. */
+@media (max-width:600px) {
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards,
+  body[data-screen="table"] #yourCards {
+    width:112px!important;
+    height:100.65px!important;
+    bottom:calc(100% - 7px)!important;
+    gap:0!important;
+    overflow:visible!important;
+    z-index:12!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards > .card,
+  body[data-screen="table"] #yourCards > .card {
+    width:67.65px!important;
+    min-width:67.65px!important;
+    max-width:67.65px!important;
+    height:100.65px!important;
+    min-height:100.65px!important;
+    max-height:100.65px!important;
+    font-size:30px!important;
+    border-radius:8px!important;
+    transform-origin:bottom center!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards > .card:first-child,
+  body[data-screen="table"] #yourCards > .card:first-child {
+    left:0!important;
+    transform:rotate(-9deg)!important;
+    z-index:1!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards > .card:last-child,
+  body[data-screen="table"] #yourCards > .card:last-child {
+    left:44px!important;
+    transform:rotate(9deg)!important;
+    z-index:2!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) .seat-name {
+    position:relative!important;
+    z-index:14!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) .seat-stack {
+    position:relative!important;
+    z-index:13!important;
+  }
+}
