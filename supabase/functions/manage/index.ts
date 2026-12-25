@@ -500,7 +500,7 @@ Deno.serve(async (req) => {
     }
     const [{ data: betting, error: bettingError }, { data: states, error: statesError }] = await Promise.all([
       adminClient.from("hand_betting_state").select("dealer_seat,small_blind,big_blind,current_bet,min_raise,actor_user_id").eq("hand_id", body.handId).maybeSingle(),
-      adminClient.from("hand_player_state").select("seat_no").eq("hand_id", body.handId).order("seat_no")
+      adminClient.from("hand_player_state").select("user_id,seat_no,street_committed,total_committed,folded,all_in").eq("hand_id", body.handId).order("seat_no")
     ]);
     if (bettingError || statesError) return reply({ error: bettingError?.message || statesError?.message }, 500);
     const seatNumbers = (states ?? []).map((row: any) => Number(row.seat_no)).filter((n: number) => Number.isInteger(n)).sort((a: number,b: number) => a-b);
@@ -510,7 +510,9 @@ Deno.serve(async (req) => {
     let smallBlindSeat: number | null = null, bigBlindSeat: number | null = null;
     if (seatNumbers.length === 2) { smallBlindSeat = dealerSeat; bigBlindSeat = nextSeat(dealerSeat); }
     else if (seatNumbers.length >= 3) { smallBlindSeat = nextSeat(dealerSeat); bigBlindSeat = smallBlindSeat == null ? null : nextSeat(smallBlindSeat); }
-    return reply({ ok: true, seatNumbers, dealerSeat, smallBlindSeat, bigBlindSeat, actorUserId: betting?.actor_user_id ?? hand.actor_user_id ?? null, betting: { current_bet: Number(betting?.current_bet ?? 0), min_raise: Number(betting?.min_raise ?? 200), actor_user_id: betting?.actor_user_id ?? hand.actor_user_id ?? null } });
+    const playerBets=(states??[]).map((p:any)=>({user_id:p.user_id,seat_no:Number(p.seat_no),street_committed:Number(p.street_committed??0),total_committed:Number(p.total_committed??0),folded:!!p.folded,all_in:!!p.all_in}));
+    const sidePots=buildSidePots(playerBets.map((p:any)=>({userId:p.user_id,committed:p.total_committed,folded:p.folded})));
+    return reply({ ok: true, seatNumbers, dealerSeat, smallBlindSeat, bigBlindSeat, playerBets, sidePots, actorUserId: betting?.actor_user_id ?? hand.actor_user_id ?? null, betting: { current_bet: Number(betting?.current_bet ?? 0), min_raise: Number(betting?.min_raise ?? 200), actor_user_id: betting?.actor_user_id ?? hand.actor_user_id ?? null } });
   }
 
   if (body.action === "submit_action") {
