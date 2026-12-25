@@ -557,32 +557,46 @@ const openRebuyDialog=async()=>{if(!currentUser?.id||!tableSelect?.value){toast(
 
 window.showTableInfoDialog=showTableInfoDialog;window.showPlayersDialog=showPlayersDialog;window.showStackHistoryDialog=showStackHistoryDialog;window.openRebuyDialog=openRebuyDialog;
 
-/* iOS-safe delegated navigation: bind after panel actions exist and surface failures. */
-const gameBottomNav=$('gameBottomNav');
-if(gameBottomNav&&!gameBottomNav.dataset.actionsBound){
-  gameBottomNav.dataset.actionsBound='true';
-  gameBottomNav.addEventListener('click',async(event)=>{
-    const target=event.target instanceof Element?event.target:null;
-    const button=target?.closest('button[data-game-tab]');
-    if(!button||!gameBottomNav.contains(button))return;
-    event.preventDefault();
-    const tab=button.dataset.gameTab;
-    try{
-      if(tab==='info')await showTableInfoDialog();
-      else if(tab==='players')showPlayersDialog();
-      else if(tab==='rebuy')await openRebuyDialog();
-      else if(tab==='history')await showStackHistoryDialog();
-      else if(tab==='menu'){
-        const panel=$('tableMenuPanel');
-        if(!panel)throw new Error('メニューパネルが見つかりません。');
-        panel.hidden=!panel.hidden;
-        $('tableMenuBtn')?.setAttribute('aria-expanded',String(!panel.hidden));
-        $('topMenu')?.setAttribute('aria-expanded',String(!panel.hidden));
+/* Stable iOS navigation: replace the nav node to clear stale delegated listeners,
+   then bind each visible button directly. This leaves the HTML/CSS layout untouched. */
+let gameBottomNav=$('gameBottomNav');
+if(gameBottomNav){
+  const freshNav=gameBottomNav.cloneNode(true);
+  gameBottomNav.replaceWith(freshNav);
+  gameBottomNav=freshNav;
+  gameBottomNav.querySelectorAll('button[data-game-tab]').forEach(button=>{
+    button.addEventListener('click',async event=>{
+      event.preventDefault();
+      event.stopPropagation();
+      const tab=button.dataset.gameTab;
+      try{
+        switch(tab){
+          case 'info':
+            await showTableInfoDialog();
+            break;
+          case 'players':
+            showPlayersDialog();
+            break;
+          case 'rebuy':
+            await openRebuyDialog();
+            break;
+          case 'history':
+            await showStackHistoryDialog();
+            break;
+          case 'menu': {
+            const panel=$('tableMenuPanel');
+            if(!panel)throw new Error('メニューパネルが見つかりません');
+            panel.hidden=!panel.hidden;
+            $('tableMenuBtn')?.setAttribute('aria-expanded',String(!panel.hidden));
+            $('topMenu')?.setAttribute('aria-expanded',String(!panel.hidden));
+            break;
+          }
+        }
+      }catch(error){
+        console.error('[ROYAL POKER] bottom nav failed',tab,error,error?.stack);
+        toast('操作できません（'+button.textContent.trim()+'）：'+(error?.message||String(error)));
       }
-    }catch(error){
-      console.error('Bottom navigation action failed:',tab,error);
-      toast('操作できません：'+(error?.message||String(error)));
-    }
+    },{passive:false});
   });
 }
 
