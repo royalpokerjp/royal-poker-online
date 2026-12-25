@@ -53,6 +53,15 @@ Deno.serve(async (req) => {
     return reply({ ...data, recoveries: recoveries ?? [] });
   }
 
+  if (body.action === "admin_get_exit_logs") {
+    if (!isAdmin) return reply({ error: "Admin only" }, 403);
+    const { data, error } = await adminClient.from("table_exit_logs")
+      .select("id,user_id,table_id,chips_at_exit,exited_at,profiles(display_name),tables(name)")
+      .order("exited_at", { ascending: false }).limit(200);
+    if (error) return reply({ error: error.message }, 500);
+    return reply({ ok: true, logs: data ?? [] });
+  }
+
   if (body.action === "create_invitation") {
     if (!isAdmin) return reply({ error: "Admin only" }, 403);
     const maxUses = Number(body.inviteUses ?? 1);
