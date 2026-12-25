@@ -510,7 +510,7 @@ Deno.serve(async (req) => {
     let smallBlindSeat: number | null = null, bigBlindSeat: number | null = null;
     if (seatNumbers.length === 2) { smallBlindSeat = dealerSeat; bigBlindSeat = nextSeat(dealerSeat); }
     else if (seatNumbers.length >= 3) { smallBlindSeat = nextSeat(dealerSeat); bigBlindSeat = smallBlindSeat == null ? null : nextSeat(smallBlindSeat); }
-    return reply({ ok: true, seatNumbers, dealerSeat, smallBlindSeat, bigBlindSeat, actorUserId: betting?.actor_user_id ?? hand.actor_user_id ?? null, betting: { currentBet: Number(betting?.current_bet ?? 0), minRaise: Number(betting?.min_raise ?? 200), actor_user_id: betting?.actor_user_id ?? hand.actor_user_id ?? null } });
+    return reply({ ok: true, seatNumbers, dealerSeat, smallBlindSeat, bigBlindSeat, actorUserId: betting?.actor_user_id ?? hand.actor_user_id ?? null, betting: { current_bet: Number(betting?.current_bet ?? 0), min_raise: Number(betting?.min_raise ?? 200), actor_user_id: betting?.actor_user_id ?? hand.actor_user_id ?? null } });
   }
 
   if (body.action === "submit_action") {
