@@ -499,7 +499,7 @@ Deno.serve(async (req) => {
       if (!participant) return reply({ error: "このハンドの参加者のみ確認できます。" }, 403);
     }
     const [{ data: betting, error: bettingError }, { data: states, error: statesError }] = await Promise.all([
-      adminClient.from("hand_betting_state").select("dealer_seat,small_blind,big_blind,actor_user_id").eq("hand_id", body.handId).maybeSingle(),
+      adminClient.from("hand_betting_state").select("dealer_seat,small_blind,big_blind,current_bet,min_raise,actor_user_id").eq("hand_id", body.handId).maybeSingle(),
       adminClient.from("hand_player_state").select("seat_no").eq("hand_id", body.handId).order("seat_no")
     ]);
     if (bettingError || statesError) return reply({ error: bettingError?.message || statesError?.message }, 500);
