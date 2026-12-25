@@ -698,6 +698,42 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     $('adminQuickStatus').textContent='参加 '+(joins.data||[]).length+'件 / リバイ '+(rebuys.data||[]).length+'件 / 復帰 '+(requestData.recoveries||[]).length+'件';
     }catch(error){const message='申請取得エラー：'+(error?.message||String(error));adminStatus.textContent=message;$('adminQuickStatus').textContent=message;console.error('[ROYAL POKER] loadAdminRequests failed',error);}
   };
+  const loadAdminExitLogs=async()=>{
+    const list=$('adminExitLogsList');
+    const status=$('adminExitLogsStatus');
+    if(!isAdminUser){status.textContent='管理者のみ確認できます。';list.replaceChildren();return;}
+    list.replaceChildren();
+    status.textContent='退席記録を読み込んでいます…';
+    try{
+      const result=await Promise.race([
+        client.functions.invoke('manage',{body:{action:'admin_get_exit_logs'}}),
+        new Promise((_,reject)=>window.setTimeout(()=>reject(new Error('退席記録の取得がタイムアウトしました。')),12000))
+      ]);
+      const {data,error}=result;
+      if(error||data?.error)throw new Error(data?.error||error?.message||'取得できませんでした');
+      const logs=data?.logs||[];
+      if(!logs.length){status.textContent='退席記録はまだありません。';return;}
+      logs.forEach(item=>{
+        const row=document.createElement('div');row.className='rule-row admin-exit-log-row';
+        const name=document.createElement('strong');name.textContent=item.profiles?.display_name||'Player';
+        const details=document.createElement('p');details.className='micro';
+        const exited=item.exited_at?new Date(item.exited_at):null;
+        const time=exited&&!Number.isNaN(exited.getTime())?exited.toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):'日時不明';
+        details.textContent=(item.tables?.name||'テーブル')+' / 退席日時：'+time;
+        const chips=document.createElement('b');chips.className='admin-exit-chips';
+        chips.textContent=Number(item.chips_at_exit||0).toLocaleString('ja-JP')+' chips';
+        row.append(name,details,chips);list.appendChild(row);
+      });
+      status.textContent='退席記録 '+logs.length+'件（新しい順・最大200件）';
+    }catch(error){
+      status.textContent='退席記録を取得できません：'+(error?.message||String(error));
+    }
+  };
+  $('adminExitLogsBtn').addEventListener('click',async()=>{
+    const list=$('adminExitLogsList');
+    list.hidden=!list.hidden;
+    if(!list.hidden)await loadAdminExitLogs();
+  });
   $('refreshRequestsBtn').addEventListener('click',loadAdminRequests);
   $('adminQuickRefreshBtn').addEventListener('click',loadAdminRequests);
   $('adminToolsToggleBtn').addEventListener('click',()=>{const body=$('adminToolsBody');body.hidden=!body.hidden;});
