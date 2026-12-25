@@ -1590,3 +1590,12 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
     z-index:13!important;
   }
 }
+
+
+/* Hero cards: keep the approved 1.5x fan, lower by one-third behind YOU. */
+@media (max-width:600px) {
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards,
+  body[data-screen="table"] #yourCards {
+    bottom:calc(100% - 40.5px)!important;
+  }
+}
