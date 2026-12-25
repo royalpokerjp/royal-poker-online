@@ -521,8 +521,34 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
   };
 const showGameDialog=(title,content)=>{
  let overlay=$('gameInfoOverlay');
- if(!overlay){overlay=document.createElement('div');overlay.id='gameInfoOverlay';overlay.className='game-info-overlay';overlay.innerHTML='<section class="game-info-dialog" role="dialog" aria-modal="true"><button type="button" class="game-info-close" aria-label="閉じる">×</button><h2 class="game-info-title"></h2><div class="game-info-content"></div></section>';document.body.appendChild(overlay);overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.hidden=true;});overlay.querySelector('.game-info-close').addEventListener('click',()=>overlay.hidden=true);}
- const titleNode=overlay.querySelector('.game-info-title');const body=overlay.querySelector('.game-info-content');if(!titleNode||!body)throw new Error('ダイアログを初期化できません');titleNode.textContent=title;body.replaceChildren();if(typeof content==='string'){const p=document.createElement('p');p.textContent=content;body.appendChild(p);}else body.appendChild(content);overlay.hidden=false;return {overlay,body};
+ if(!overlay){overlay=document.createElement('div');overlay.id='gameInfoOverlay';document.body.appendChild(overlay);}
+ overlay.className='game-info-overlay';
+ // index.html contains an empty #gameInfoOverlay placeholder. Build its dialog
+ // structure whenever it is empty or incomplete instead of assuming children exist.
+ let dialog=overlay.querySelector('.game-info-dialog');
+ let titleNode=overlay.querySelector('.game-info-title');
+ let body=overlay.querySelector('.game-info-content');
+ let closeButton=overlay.querySelector('.game-info-close');
+ if(!dialog||!titleNode||!body||!closeButton){
+   overlay.replaceChildren();
+   dialog=document.createElement('section');dialog.className='game-info-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');
+   closeButton=document.createElement('button');closeButton.type='button';closeButton.className='game-info-close';closeButton.setAttribute('aria-label','閉じる');closeButton.textContent='×';
+   titleNode=document.createElement('h2');titleNode.className='game-info-title';
+   body=document.createElement('div');body.className='game-info-content';
+   dialog.append(closeButton,titleNode,body);overlay.appendChild(dialog);
+ }
+ if(!overlay.dataset.dialogBound){
+   overlay.dataset.dialogBound='true';
+   overlay.addEventListener('click',event=>{if(event.target===overlay)overlay.hidden=true;});
+   closeButton.addEventListener('click',()=>{overlay.hidden=true;});
+ }
+ titleNode.textContent=title;
+ body.replaceChildren();
+ if(typeof content==='string'){const p=document.createElement('p');p.textContent=content;body.appendChild(p);}
+ else if(content instanceof Node){body.appendChild(content);}
+ else {const p=document.createElement('p');p.textContent='表示する内容がありません。';body.appendChild(p);}
+ overlay.hidden=false;
+ return {overlay,body};
 };
 const showTableInfoDialog=async()=>{await loadSettings();const t=tablesCache.find(x=>x.id===tableSelect.value);if(!t){toast('テーブル情報を取得できません');return;}const box=document.createElement('div');box.className='game-info-list';const settings=window.royalPokerSettings||{};const rows=[['テーブル',t.name],['ブラインド',String(settings.smallBlind??100)+' / '+String(settings.bigBlind??200)],['レーキ',String(Number(settings.rakeBasisPoints??500)/100)+'%'],['持ち時間',Number(t.turn_seconds??20)===0?'無制限':Number(t.turn_seconds??20)+'秒'],['延長時間',Number(t.extension_seconds??20)===-1?'無制限':Number(t.extension_seconds??20)+'秒'],['参加人数',$('playerCountDisplay')?.textContent||'—']];rows.forEach(([k,v])=>{const row=document.createElement('div');row.className='game-info-row';const key=document.createElement('span');key.textContent=k;const value=document.createElement('strong');value.textContent=v;row.append(key,value);box.appendChild(row);});showGameDialog('テーブル情報',box);};
 const showPlayersDialog=()=>{const box=document.createElement('div');box.className='game-info-list';const names=[...document.querySelectorAll('#tableSeats .seat:not(.seat-empty) .seat-name')].map(el=>el.dataset.playerName||el.textContent).filter(Boolean);if(!names.length){const p=document.createElement('p');p.textContent='現在参加しているプレイヤーはいません。';box.appendChild(p);}names.forEach((name,i)=>{const row=document.createElement('div');row.className='game-info-row';const n=document.createElement('span');n.textContent='PLAYER '+(i+1);const v=document.createElement('strong');v.textContent=name;row.append(n,v);box.appendChild(row);});showGameDialog('参加状況',box);};
