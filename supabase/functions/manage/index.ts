@@ -408,7 +408,11 @@ Deno.serve(async (req) => {
     const { count, error: countError } = await adminClient.from("hand_ready_players")
       .select("user_id", { count: "exact", head: true }).eq("table_id", body.tableId);
     if (countError) return reply({ error: countError.message }, 500);
-    return reply({ ok: true, readyCount: count ?? 0, shouldStart: (count ?? 0) >= 2, queuedForNextHand, message: queuedForNextHand ? "次のハンドから参加します。現在のハンドには途中参加しません。" : "参加準備ができました。" });
+    const { data: activeHand, error: activeHandError } = await adminClient.from("hands").select("id")
+      .eq("table_id", body.tableId).in("status", ["dealing","preflop","flop","turn","river","showdown"])
+      .is("ended_at", null).limit(1).maybeSingle();
+    if (activeHandError) return reply({ error: activeHandError.message }, 500);
+    return reply({ ok: true, readyCount: count ?? 0, shouldStart: (count ?? 0) >= 2 && !activeHand, handInProgress: !!activeHand, queuedForNextHand, message: queuedForNextHand ? "次のハンドから参加します。現在のハンドには途中参加しません。" : "参加準備ができました。" });
   }
 
   if (body.action === "start_hand") {
