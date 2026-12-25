@@ -1634,3 +1634,28 @@ body[data-screen="lobby"] #adminLobbyTools:not([hidden]) {
     }
   }
 }
+
+
+/* Mobile table cleanup: remove rectangular gold bleed, separate board and hero hand. */
+@media (max-width:600px) {
+  body[data-screen="table"] .table-panel {
+    background:transparent!important;
+    box-shadow:none!important;
+  }
+  body[data-screen="table"] .poker-table {
+    background-color:#11100e!important;
+    background-image:radial-gradient(ellipse at 50% 48%,#252422 0,#141413 58%,#090908 100%)!important;
+    background-clip:padding-box!important;
+    border-radius:50%!important;
+  }
+  body[data-screen="table"] .poker-table #community {
+    top:20%!important;
+  }
+  body[data-screen="table"] .poker-table .pot-label {
+    top:15.5%!important;
+  }
+  body[data-screen="table"] .poker-table #tableSeats .seat:has(#yourStack) #yourCards,
+  body[data-screen="table"] #yourCards {
+    bottom:calc(100% - 56px)!important;
+  }
+}
