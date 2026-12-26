@@ -256,7 +256,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
           if([...tableSelect.options].some(o=>o.value===seatedTableId))tableSelect.value=seatedTableId;
         }else{seatedTableIdForUser=null;}
       } else if(!isAdminUser){
-        const {data:approved}=await client.from('join_requests').select('table_id').eq('user_id',currentUser.id).eq('status','funded').order('funded_at',{ascending:false}).limit(1).maybeSingle();
+        const {data:approved}=await client.from('join_requests').select('table_id').eq('user_id',currentUser.id).in('status',['funded','seated']).order('funded_at',{ascending:false}).limit(1).maybeSingle();
         if(approved?.table_id){
           approvedJoinTableId=approved.table_id;
           if([...tableSelect.options].some(o=>o.value===approvedJoinTableId))tableSelect.value=approvedJoinTableId;
