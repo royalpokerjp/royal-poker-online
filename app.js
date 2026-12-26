@@ -84,9 +84,16 @@ function showRoyalHandResult(result){
 function toast(t){const el=$('toast');if(!el)return;el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
 function setActions(on){['foldBtn','checkBtn','callBtn','raiseBtn','allinBtn','extendBtn','confirmRaise'].forEach(id=>{const e=$(id);if(e)e.disabled=!on});document.querySelectorAll('.quick-raise-btn,[data-raise-mult]').forEach(e=>{e.disabled=!on;});}
 function updateTimer(){if($('timer'))$('timer').textContent=seconds===Infinity?'∞':seconds;if($('timerInline'))$('timerInline').textContent=seconds===Infinity?'∞':seconds;if($('timerBar'))$('timerBar').style.width=seconds===Infinity?'100%':typeof seconds==='number'?Math.max(0,Math.min(100,seconds/Math.max(1,turnDuration)*100))+'%':'0%';if($('extensionCount'))$('extensionCount').textContent=extensions}
-let timeoutRequestInFlight=false;
+let timeoutRequestInFlight=false,playerActionInFlight=false;
 function startTimer(deadline){clearInterval(timerId);const tick=()=>{seconds=Math.max(0,Math.ceil((new Date(deadline).getTime()-Date.now())/1000));updateTimer();if(seconds<=0){clearInterval(timerId);setActions(false);if($('turnState'))$('turnState').textContent='TIME OUT';if(window.royalTimeoutTurn)window.royalTimeoutTurn();}};tick();if(seconds>0)timerId=setInterval(tick,500)}
-async function submitServerAction(action,amount=0){if(!window.royalPokerSubmitAction){toast('ログインしてテーブルに参加してください');return;}try{await window.royalPokerSubmitAction(action,amount);}catch(error){toast('操作エラー：'+(error?.message||String(error)));if(window.royalPokerRefreshHand)await window.royalPokerRefreshHand();}}
+async function submitServerAction(action,amount=0){
+  if(playerActionInFlight)return;
+  if(!window.royalPokerSubmitAction){toast('ログインしてテーブルに参加してください');return;}
+  playerActionInFlight=true;setActions(false);
+  try{await window.royalPokerSubmitAction(action,amount);}
+  catch(error){toast('操作エラー：'+(error?.message||String(error)));if(window.royalPokerRefreshHand)await window.royalPokerRefreshHand();}
+  finally{playerActionInFlight=false;}
+}
 if($('foldBtn'))$('foldBtn').addEventListener('click',()=>submitServerAction('fold'));
 if($('checkBtn'))$('checkBtn').addEventListener('click',()=>submitServerAction('check'));
 if($('callBtn'))$('callBtn').addEventListener('click',()=>submitServerAction('call'));
@@ -96,7 +103,6 @@ if($('raiseRange'))$('raiseRange').addEventListener('input',e=>$('raiseValue').t
 if($('confirmRaise'))$('confirmRaise').addEventListener('click',()=>submitServerAction('raise',Number($('raiseRange').value)));
 document.querySelectorAll('[data-raise-mult]').forEach(b=>b.addEventListener('click',()=>{const base=Number($('raiseRange').min||400);const v=Math.max(base,Math.ceil(base*Number(b.dataset.raiseMult)));$('raiseRange').value=String(v);$('raiseValue').textContent=v.toLocaleString();}));
 document.querySelectorAll('.quick-raise-btn[data-mult]').forEach(b=>b.addEventListener('click',()=>{const range=$('raiseRange');const base=Number(range.min||400);const v=Math.max(base,Math.ceil(base*Number(b.dataset.mult)));range.value=String(v);$('raiseValue').textContent=v.toLocaleString();$('raiseBox').hidden=false;}));
-if($('allinBtn'))$('allinBtn').addEventListener('click',()=>submitServerAction('all_in'));
 /* Bottom navigation is handled once, by delegation after all panel functions are registered. */
 
 $('accountQuickPanel')?.addEventListener('click',event=>{if(event.target.id==='accountQuickPanel')event.currentTarget.hidden=true;});
