@@ -89,7 +89,8 @@ function startTimer(deadline){clearInterval(timerId);const tick=()=>{seconds=Mat
 async function submitServerAction(action,amount=0){
   if(playerActionInFlight)return;
   if(!window.royalPokerSubmitAction){toast('ログインしてテーブルに参加してください');return;}
-  playerActionInFlight=true;setActions(false);
+  playerActionInFlight=true;clearInterval(timerId);seconds='—';updateTimer();setActions(false);
+  if($('turnState'))$('turnState').textContent='ACTION PROCESSING';
   try{await window.royalPokerSubmitAction(action,amount);}
   catch(error){toast('操作エラー：'+(error?.message||String(error)));if(window.royalPokerRefreshHand)await window.royalPokerRefreshHand();}
   finally{playerActionInFlight=false;}
@@ -303,7 +304,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     lastResultHandId=data.result.handId;
     showRoyalHandResult(data.result);
   };
-  let settlingHandId=null;
+  let settlingHandId=null,displayedHoleCardsHandId=null,displayedHoleCards=[];
   const autoReadyNextHand=async(tableId)=>{
     if(autoReadyInFlight||!autoPlayEnabled||!tableEntryRequested||!currentUser)return;
     autoReadyInFlight=true;
@@ -321,7 +322,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     }catch(error){console.warn('auto-ready next hand failed',error);}
     finally{autoReadyInFlight=false;}
   };
-  const renderLiveHand=async()=>{
+  const renderLiveHandImpl=async()=>{
     const id=tableSelect.value;if(!id)return;
     updateTableTimerLabels(tablesCache.find(t=>t.id===id));
     const {data:hand,error:handError}=await client.from('hands').select('id,hand_no,status,community_cards,pot,actor_user_id,deadline_at')
@@ -354,7 +355,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       return;
     }
     const yourCards=$('yourCards');
-    if(yourCards)yourCards.replaceChildren(...Array.from({length:2},(_,i)=>{const c=mine?.hole_cards?.[i];return makePlayingCard(c,!!c);}));
+    if(displayedHoleCardsHandId!==hand.id){displayedHoleCardsHandId=hand.id;displayedHoleCards=[];}
+    if(Array.isArray(mine?.hole_cards)&&mine.hole_cards.length===2)displayedHoleCards=mine.hole_cards.slice(0,2);
+    if(yourCards)yourCards.replaceChildren(...Array.from({length:2},(_,i)=>{const c=displayedHoleCards[i];return makePlayingCard(c,!!c);}));
 
     // Position labels sit directly beside player names; each seat also shows its current-street contribution.
     document.querySelectorAll('#tableSeats .seat-position-badge,#tableSeats .seat-bet-label').forEach(node=>node.remove());
@@ -400,11 +403,11 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
         settlingHandId=null;
         if(settlementError||settlement?.error){
           const message=settlement?.error||settlementError?.message||'再読み込みしてください';
-          if(/already settled|すでに精算/i.test(message)){await renderLiveHand();}
+          if(/already settled|すでに精算/i.test(message)){renderLiveHandAgain=true;return;}
           else{$('handStatus').textContent='精算待機中';toast('精算を完了できません：'+message);}
         }else{
           toast('ハンド精算完了');
-          await renderLiveHand();
+          renderLiveHandAgain=true;return;
         }
       }
       return;
@@ -434,6 +437,12 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       range.min=String(minimum);range.max=String(Math.max(minimum,Number(mySeat?.stack||0)+Number(myState?.street_committed||0)));
       range.value=String(minimum);$('raiseValue').textContent=minimum.toLocaleString();
     }else{$('extendBtn').hidden=true;}
+  };
+  let renderLiveHandPromise=null,renderLiveHandAgain=false;
+  const renderLiveHand=async()=>{
+    if(renderLiveHandPromise){renderLiveHandAgain=true;return renderLiveHandPromise;}
+    renderLiveHandPromise=(async()=>{do{renderLiveHandAgain=false;await renderLiveHandImpl();}while(renderLiveHandAgain);})();
+    try{return await renderLiveHandPromise;}finally{renderLiveHandPromise=null;}
   };
   const refreshSeatPicker=async(tableId, maxPlayers=9)=>{
     const picker=$('onlineSeatSelect');
@@ -501,7 +510,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
           const nameLine=document.createElement('span');nameLine.className='seat-name-line';const label=document.createElement('span');label.className='seat-name';label.dataset.playerName=name;label.textContent=s.user_id===currentUser?.id?'YOU':name;nameLine.appendChild(label);seat.appendChild(nameLine);
           if(s.presence_status==='away'){const away=document.createElement('span');away.className='seat-away';away.textContent='離席中';seat.appendChild(away);}
           const chips=document.createElement('span');chips.className='seat-stack';chips.textContent=Number(s.stack||0).toLocaleString();if(s.user_id===currentUser?.id)chips.id='yourStack';seat.appendChild(chips);
-          if(s.user_id===currentUser?.id){const hole=document.createElement('div');hole.className='hole';hole.id='yourCards';for(let k=0;k<2;k++){const card=makePlayingCard(null,false);hole.appendChild(card);}seat.appendChild(hole);}else{const opponentHole=document.createElement('div');opponentHole.className='opponent-hole';for(let k=0;k<2;k++){const card=makePlayingCard(null,false);opponentHole.appendChild(card);}seat.appendChild(opponentHole);}
+          if(s.user_id===currentUser?.id){const hole=document.createElement('div');hole.className='hole';hole.id='yourCards';const cachedCards=displayedHoleCardsHandId===currentHand?.id?displayedHoleCards:[];for(let k=0;k<2;k++){const card=makePlayingCard(cachedCards[k],!!cachedCards[k]);hole.appendChild(card);}seat.appendChild(hole);}else{const opponentHole=document.createElement('div');opponentHole.className='opponent-hole';for(let k=0;k<2;k++){const card=makePlayingCard(null,false);opponentHole.appendChild(card);}seat.appendChild(opponentHole);}
         }else{
           const label=document.createElement('span');label.className='seat-name';label.textContent='空席';seat.appendChild(label);
         }
