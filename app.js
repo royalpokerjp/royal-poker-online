@@ -188,7 +188,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
 
   const adminCard=$('adminRequestsCard'), adminSettingsCard=$('adminSettingsCard'), adminTableCard=$('adminTableSettingsCard'), adminStatus=$('adminRequestsStatus'), adminList=$('adminRequestsList');
   let currentUser=null, realtimeChannel=null, tablesCache=[], currentHand=null, readyForCurrentHand=false, autoPlayEnabled=false, autoReadyInFlight=false, hasTermsConsent=false, isAdminUser=false, lastResultHandId=null, lastResultCheckAt=0;
-  let currentSessionAccessToken=null, heartbeatTimer=null, lastCleanupAt=0;
+  let currentSessionAccessToken=null, heartbeatTimer=null, handSyncTimer=null, lastCleanupAt=0, lastSeatRefreshAt=0;
   const TERMS_VERSION='2026-12-23-v1';
   let tableEntryRequested=false, approvedJoinTableId=null, seatedTableIdForUser=null;
   const setScreen=(screen)=>{
@@ -1051,7 +1051,15 @@ if(gameBottomNav){
       await client.functions.invoke('manage',{body:{action:'cleanup_stale_seats'}});
     }
   };
-  heartbeatTimer=window.setInterval(()=>{sendPresenceHeartbeat().catch(()=>{});},15*1000);
+  // Keep presence fresh while the table is visible, and recover immediately on player interaction.
+  heartbeatTimer=window.setInterval(()=>{sendPresenceHeartbeat().catch(()=>{});},10*1000);
+  document.addEventListener('pointerdown',()=>{if(document.visibilityState==='visible'&&document.body.dataset.screen==='table')sendPresenceHeartbeat().catch(()=>{});},{passive:true});
+  // Realtime events can be missed on mobile networks/background transitions. Poll authoritative hand state.
+  handSyncTimer=window.setInterval(()=>{
+    if(document.visibilityState!=='visible'||document.body.dataset.screen!=='table'||!tableSelect.value)return;
+    renderLiveHand().catch(error=>console.warn('[ROYAL POKER] hand sync poll failed',error));
+    if(Date.now()-lastSeatRefreshAt>10000){lastSeatRefreshAt=Date.now();loadSeats().catch(error=>console.warn('[ROYAL POKER] seat sync poll failed',error));}
+  },2500);
   let hiddenSince=null, pauseSaveTimer=null, pauseSaveInFlight=false;
   const savePausedSeat=async()=>{
     // The server marks the seat as away after 60 seconds; never delete the seat from the client.
