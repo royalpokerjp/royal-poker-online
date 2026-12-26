@@ -618,7 +618,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       const {data,error}=await client.functions.invoke('manage',{body:{action:'request_join',tableId:selected.id,seatNo,amount}});
       if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'参加申請に失敗しました');
       if(data?.already_seated){seatedTableIdForUser=selected.id;await loadLobby();lobbyStatus.textContent=data.message||'すでに着席しています。';return;}
-      lobbyStatus.textContent='参加申請を受け付けました。管理者の許可をお待ちください。';
+      lobbyStatus.textContent='参加申請を受け付けました（Seat '+Number(data?.request?.seat_no||seatNo)+'）。管理者のチップ配布をお待ちください。';
     }catch(error){tableEntryRequested=false;lobbyStatus.textContent='参加できません：'+(error?.message||String(error));}
     finally{btn.disabled=false;syncJoinButtonLabel();}
   });
