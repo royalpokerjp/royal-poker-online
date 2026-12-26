@@ -435,6 +435,43 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
       range.value=String(minimum);$('raiseValue').textContent=minimum.toLocaleString();
     }else{$('extendBtn').hidden=true;}
   };
+  const refreshSeatPicker=async(tableId, maxPlayers=9)=>{
+    const picker=$('onlineSeatSelect');
+    if(!picker||!tableId)return;
+    const previous=Number(picker.value);
+    picker.disabled=true;
+    try{
+      const [{data:seatRows,error:seatError},{data:requests,error:requestError}]=await Promise.all([
+        client.from('table_seats').select('seat_no,user_id').eq('table_id',tableId),
+        client.from('join_requests').select('requested_seat_no').eq('table_id',tableId).in('status',['pending','queued','funded'])
+      ]);
+      if(seatError)throw seatError;
+      if(requestError)throw requestError;
+      const occupied=new Set((seatRows||[]).filter(s=>s.user_id!==currentUser?.id).map(s=>Number(s.seat_no)));
+      const reserved=new Set((requests||[]).map(r=>Number(r.requested_seat_no)));
+      let firstAvailable=null;
+      [...picker.options].forEach(option=>{
+        const n=Number(option.value);
+        const outside=n>Number(maxPlayers);
+        const taken=occupied.has(n);
+        const held=reserved.has(n);
+        option.disabled=outside||taken||held;
+        option.textContent='Seat '+n+(outside?'（利用不可）':taken?'（使用中）':held?'（申請中）':'');
+        if(!option.disabled&&firstAvailable===null)firstAvailable=n;
+      });
+      const selectedOption=[...picker.options].find(o=>Number(o.value)===previous&&!o.disabled);
+      picker.value=String(selectedOption?previous:(firstAvailable??''));
+      if(firstAvailable===null){
+        picker.disabled=true;
+        lobbyStatus.textContent='現在、選択できる空席がありません。';
+      }else{
+        picker.disabled=false;
+      }
+    }catch(error){
+      picker.disabled=true;
+      lobbyStatus.textContent='空席情報を取得できません：'+(error?.message||String(error))+'。更新して再度お試しください。';
+    }
+  };
   const loadSeatsImpl=async()=>{
     const id=tableSelect.value;seatList.replaceChildren();if(!id){if(currentUser)setScreen('lobby');return;}
     const selectedTable=tablesCache.find(t=>t.id===id);
@@ -449,6 +486,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     const seenUsers=new Set();
     const seats=(seatRows||[]).filter(s=>{if(!s?.user_id||seenUsers.has(s.user_id))return false;seenUsers.add(s.user_id);return true;});
     const occupied=new Map(seats.map(s=>[Number(s.seat_no),s]));
+    await refreshSeatPicker(id,selectedTable.max_players||9);
     const mySeatNo=Number(seats.find(s=>s.user_id===currentUser?.id)?.seat_no||1);
     if($('playerCountDisplay'))$('playerCountDisplay').textContent='PLAYERS '+seats.length+' / 9';
     const tableSeats=$('tableSeats');
@@ -622,7 +660,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
     }catch(error){tableEntryRequested=false;lobbyStatus.textContent='参加できません：'+(error?.message||String(error));}
     finally{btn.disabled=false;syncJoinButtonLabel();}
   });
-  tableSelect.addEventListener('change',syncJoinButtonLabel);
+  tableSelect.addEventListener('change',()=>{syncJoinButtonLabel();const selected=tablesCache.find(t=>t.id===tableSelect.value);if(selected)refreshSeatPicker(selected.id,selected.max_players||9);});
   window.royalPokerExtendTurn=async()=>{if(!currentHand)return;const {data,error}=await client.functions.invoke('manage',{body:{action:'extend_turn',handId:currentHand.id}});if(error||data?.error){toast('延長できません：'+(data?.error||error?.message));return;}extensions=Number(data.result.extensions_remaining);if(data.result.unlimited||!data.result.deadline_at){clearInterval(timerId);seconds=Infinity;setActions(true);$('extendBtn').disabled=true;}else startTimer(data.result.deadline_at);updateTimer();};
   window.royalTimeoutTurn=async()=>{
     if(!currentHand||timeoutRequestInFlight)return;
