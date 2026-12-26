@@ -435,7 +435,22 @@ Deno.serve(async (req) => {
     const { data: reservation, error: reserveError } = await adminClient.rpc("reserve_hand_start", {
       p_table_id: body.tableId
     });
-    if (reserveError) return reply({ error: reserveError.message }, 409);
+    if (reserveError) {
+      // Two ready players can request the first hand at almost the same time.
+      // The table lock lets only one reserve it; the other caller should join
+      // that already-created hand instead of surfacing a false "no response" error.
+      const { data: existingHand, error: existingHandError } = await adminClient.from("hands")
+        .select("id,hand_no,status").eq("table_id", body.tableId)
+        .in("status", ["dealing","preflop","flop","turn","river","showdown"])
+        .is("ended_at", null).order("started_at", { ascending: false }).limit(1).maybeSingle();
+      if (existingHandError) return reply({ error: existingHandError.message }, 500);
+      if (existingHand) return reply({
+        ok: true, alreadyStarted: true,
+        hand: { id: existingHand.id, hand_no: existingHand.hand_no, status: existingHand.status },
+        message: "ハンドはすでに開始されています。現在のハンドに同期します。"
+      });
+      return reply({ error: reserveError.message }, 409);
+    }
     const reserved = Array.isArray(reservation) ? reservation[0] : reservation;
     if (!reserved?.hand_id || !Array.isArray(reserved.player_ids) || reserved.player_ids.length < 2) {
       return reply({ error: "ハンド開始に必要なプレイヤー情報を取得できません。" }, 500);
