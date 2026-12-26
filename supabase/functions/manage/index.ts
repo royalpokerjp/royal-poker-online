@@ -403,10 +403,21 @@ Deno.serve(async (req) => {
       // inserted into table_seats during an active hand. reserve_hand_start()
       // activates funded seats at the hand boundary before selecting participants.
       const { data: fundedRequest, error: fundedError } = await adminClient.from("join_requests")
-        .select("id").eq("table_id", body.tableId).eq("user_id", user.id).eq("status", "funded")
+        .select("id,status,requested_seat_no,allocated_chips,funded_at")
+        .eq("table_id", body.tableId).eq("user_id", user.id)
+        .in("status", ["funded","seated"])
         .order("funded_at", { ascending: false }).limit(1).maybeSingle();
       if (fundedError) return reply({ error: fundedError.message }, 500);
       if (!fundedRequest) return reply({ error: "管理者の参加承認とチップ配布が完了してから、ハンドに参加できます。" }, 403);
+      // A previously approved player can have a historical "seated" request
+      // after leaving (the seat row is intentionally deleted). Re-queue that
+      // same funded allocation only after the player explicitly presses Ready.
+      if (fundedRequest.status === "seated") {
+        const { error: requeueError } = await adminClient.from("join_requests")
+          .update({ status: "funded", decided_at: null })
+          .eq("id", fundedRequest.id).eq("status", "seated");
+        if (requeueError) return reply({ error: requeueError.message }, 500);
+      }
       queuedForNextHand = true;
     }
 
